@@ -13,6 +13,9 @@ return new class extends Migration
     {
         Schema::create('class_grade', function (Blueprint $table) {
             $table->id();
+            $table->string('class_name')->nullable();
+            $table->integer('class_number')->nullable();
+            $table->string('school_category')->nullable();
             $table->timestamps();
         });
     }

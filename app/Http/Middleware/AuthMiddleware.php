@@ -4,6 +4,7 @@ namespace App\Http\Middleware;
 
 use Closure;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use Symfony\Component\HttpFoundation\Response;
 
 class AuthMiddleware
@@ -15,16 +16,14 @@ class AuthMiddleware
      */
     public function handle(Request $request, Closure $next): Response
     {
-        if ($request->expectsJson()) {
-            if (!$request->session()->has('is_login')) {
-                return response()->json(['message' => 'Unauthorized'], 401);
+        if (! Auth::check()) {
+            if ($request->expectsJson()) {
+                return response()->json(['message' => 'Unauthenticated.'], 401);
             }
-        } else {
-            if (!$request->session()->has('is_login')) {
-                return redirect()->route('login');
-            }
+
+            return redirect()->guest(route('login'));
         }
-        
+
         return $next($request);
     }
 }

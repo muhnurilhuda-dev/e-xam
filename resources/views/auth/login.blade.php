@@ -15,7 +15,9 @@
         </p>
     @endif
 
-    <form x-data="{ showPassword: false }" @submit.prevent class="space-y-5">
+    <form x-data="{ showPassword: false }" method="POST" action="{{ route('login.store') }}" class="space-y-5">
+        @csrf
+
         <div>
             <label for="email" class="mb-2 block text-sm font-medium text-slate-700">Email address</label>
             <div class="relative">
@@ -25,11 +27,15 @@
                     name="email"
                     type="email"
                     autocomplete="email"
+                    value="{{ old('email') }}"
                     required
                     placeholder="you@example.com"
                     class="w-full rounded-xl border border-slate-200 bg-white py-3 pl-11 pr-4 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/10"
                 >
             </div>
+            @error('email')
+                <p class="mt-2 text-sm text-rose-600" role="alert">{{ $message }}</p>
+            @enderror
         </div>
 
         <div>

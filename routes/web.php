@@ -1,13 +1,29 @@
 <?php
 
 use App\Http\Controllers\AuthController;
+use App\Http\Controllers\ClassGradeController;
+use App\Http\Controllers\SubjectController;
+use App\Http\Controllers\SubjectQuestionController;
 use Illuminate\Support\Facades\Route;
 
 Route::view('/', 'auth.login')->name('home');
 Route::view('/login', 'auth.login')->name('login');
+Route::post('/login', [AuthController::class, 'login'])->name('login.store');
 Route::view('/register', 'auth.register')->name('register');
 Route::post('/register', [AuthController::class, 'register'])->name('register.store');
+Route::post('/logout', [AuthController::class, 'logout'])->middleware('auth')->name('logout');
 
-// Route::middleware(['auth'])->group(function () {
-//     Route::get('/dashboard', )
-// });
+Route::middleware(['auth', 'admin'])->prefix('admin')->name('admin.')->group(function () {
+    Route::get('/class-grades', [ClassGradeController::class, 'index'])->name('class-grades.index');
+    Route::post('/class-grades', [ClassGradeController::class, 'store'])->name('class-grades.store');
+    Route::put('/class-grades/{classGrade}', [ClassGradeController::class, 'update'])->name('class-grades.update');
+    Route::delete('/class-grades/{classGrade}', [ClassGradeController::class, 'destroy'])->name('class-grades.destroy');
+
+    Route::get('/subjects', [SubjectController::class, 'index'])->name('subjects.index');
+    Route::post('/subjects', [SubjectController::class, 'store'])->name('subjects.store');
+    Route::put('/subjects/{subject}', [SubjectController::class, 'update'])->name('subjects.update');
+    Route::delete('/subjects/{subject}', [SubjectController::class, 'destroy'])->name('subjects.destroy');
+    Route::get('/subjects/{subject}/questions', [SubjectQuestionController::class, 'index'])->name('subjects.questions.index');
+    Route::put('/subjects/{subject}/questions', [SubjectQuestionController::class, 'update'])->name('subjects.questions.update');
+    Route::post('/subjects/{subject}/questions/import', [SubjectQuestionController::class, 'import'])->name('subjects.questions.import');
+});
