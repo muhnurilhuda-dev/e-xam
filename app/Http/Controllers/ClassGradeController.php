@@ -42,9 +42,9 @@ class ClassGradeController extends Controller
 
     public function destroy(ClassGrade $classGrade): JsonResponse
     {
-        if ($classGrade->subjects()->exists()) {
+        if ($classGrade->subjects()->exists() || $classGrade->users()->exists()) {
             return response()->json([
-                'message' => 'This class grade cannot be deleted while subjects are assigned to it.',
+                'message' => 'This class grade cannot be deleted while students or subjects are assigned to it.',
             ], 409);
         }
 

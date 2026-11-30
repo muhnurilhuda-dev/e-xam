@@ -19,4 +19,9 @@ class ClassGrade extends Model
     {
         return $this->hasMany(Subject::class, 'class_grade_id');
     }
+
+    public function users(): HasMany
+    {
+        return $this->hasMany(User::class, 'class_grade_id');
+    }
 }

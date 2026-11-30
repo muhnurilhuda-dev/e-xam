@@ -57,9 +57,7 @@ class AuthController extends Controller
             return redirect()->intended(route('admin.class-grades.index'));
         }
 
-        return redirect()
-            ->route('home')
-            ->with('status', 'You are signed in. Your home page will be available soon.');
+        return redirect()->intended(route('student.subjects.index'));
     }
 
     public function logout(Request $request): RedirectResponse

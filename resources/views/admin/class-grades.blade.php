@@ -58,6 +58,14 @@
                         <i class="fa-solid fa-book-open w-5 text-center" aria-hidden="true"></i>
                         Subjects
                     </a>
+                    <a href="{{ route('admin.students.index') }}" class="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm text-slate-400 transition hover:bg-white/5 hover:text-white">
+                        <i class="fa-solid fa-users w-5 text-center" aria-hidden="true"></i>
+                        Students
+                    </a>
+                    <a href="{{ route('admin.exam-history.index') }}" class="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm text-slate-400 transition hover:bg-white/5 hover:text-white">
+                        <i class="fa-solid fa-clock-rotate-left w-5 text-center" aria-hidden="true"></i>
+                        Exam History
+                    </a>
                 </nav>
             </aside>
 
@@ -76,7 +84,12 @@
                         </button>
                         <h1 class="text-base font-semibold text-slate-900">Class Grades</h1>
                         <div class="ml-auto flex items-center gap-3">
-                            <span class="hidden text-sm font-medium text-slate-600 sm:inline">{{ auth()->user()->name }}</span>
+                            <a href="{{ route('profile.show') }}" aria-label="View profile: {{ auth()->user()->name }}" class="inline-flex items-center gap-2 rounded-lg px-2 py-2 transition hover:bg-slate-100">
+                                <span class="flex size-8 items-center justify-center rounded-full bg-indigo-50 text-indigo-700">
+                                    <i class="fa-solid fa-user text-xs" aria-hidden="true"></i>
+                                </span>
+                                <span class="hidden text-sm font-medium text-slate-600 sm:inline">{{ auth()->user()->name }}</span>
+                            </a>
                             <form
                                 method="POST"
                                 action="{{ route('logout') }}"

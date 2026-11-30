@@ -1,7 +1,11 @@
 <?php
 
+use App\Http\Controllers\Admin\StudentController as AdminStudentController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\ClassGradeController;
+use App\Http\Controllers\ExamHistoryController;
+use App\Http\Controllers\ProfileController;
+use App\Http\Controllers\StudentExamController;
 use App\Http\Controllers\SubjectController;
 use App\Http\Controllers\SubjectQuestionController;
 use Illuminate\Support\Facades\Route;
@@ -12,12 +16,26 @@ Route::post('/login', [AuthController::class, 'login'])->name('login.store');
 Route::view('/register', 'auth.register')->name('register');
 Route::post('/register', [AuthController::class, 'register'])->name('register.store');
 Route::post('/logout', [AuthController::class, 'logout'])->middleware('auth')->name('logout');
+Route::get('/profile', [ProfileController::class, 'show'])->middleware('auth')->name('profile.show');
+
+Route::middleware('auth')->prefix('student')->name('student.')->group(function () {
+    Route::get('/subjects', [StudentExamController::class, 'index'])->name('subjects.index');
+    Route::get('/exam-history', [ExamHistoryController::class, 'studentIndex'])->name('history.index');
+    Route::post('/subjects/{subject}/exams', [StudentExamController::class, 'start'])->name('exams.start');
+    Route::get('/exams/{examAttempt}', [StudentExamController::class, 'show'])->name('exams.show');
+    Route::post('/exams/{examAttempt}', [StudentExamController::class, 'submit'])->name('exams.submit');
+    Route::get('/exams/{examAttempt}/result', [StudentExamController::class, 'result'])->name('exams.result');
+});
 
 Route::middleware(['auth', 'admin'])->prefix('admin')->name('admin.')->group(function () {
     Route::get('/class-grades', [ClassGradeController::class, 'index'])->name('class-grades.index');
     Route::post('/class-grades', [ClassGradeController::class, 'store'])->name('class-grades.store');
     Route::put('/class-grades/{classGrade}', [ClassGradeController::class, 'update'])->name('class-grades.update');
     Route::delete('/class-grades/{classGrade}', [ClassGradeController::class, 'destroy'])->name('class-grades.destroy');
+
+    Route::get('/students', [AdminStudentController::class, 'index'])->name('students.index');
+    Route::put('/students/{student}', [AdminStudentController::class, 'update'])->name('students.update');
+    Route::get('/exam-history', [ExamHistoryController::class, 'adminIndex'])->name('exam-history.index');
 
     Route::get('/subjects', [SubjectController::class, 'index'])->name('subjects.index');
     Route::post('/subjects', [SubjectController::class, 'store'])->name('subjects.store');

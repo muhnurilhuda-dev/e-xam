@@ -1,0 +1,131 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\ExamAttempt;
+use App\Models\Subject;
+use App\Models\User;
+use App\Services\StudentExamService;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
+use Illuminate\View\View;
+
+class StudentExamController extends Controller
+{
+    public function index(Request $request, StudentExamService $examService): View
+    {
+        $student = $request->user();
+        abort_if($student->role === 'admin', 403);
+
+        $subjects = collect();
+        $pendingAttempts = collect();
+        $classGrade = $student->classGrade;
+
+        if ($classGrade !== null) {
+            $recentQuestionIds = $examService->recentQuestionIds($student);
+            $pendingAttempts = ExamAttempt::query()
+                ->where('user_id', $student->id)
+                ->whereNull('submitted_at')
+                ->get()
+                ->keyBy('subject_id');
+            $subjects = Subject::query()
+                ->where('class_grade_id', $classGrade->id)
+                ->orderBy('subject_name')
+                ->get(['id', 'class_grade_id', 'subject_name', 'questions'])
+                ->map(function (Subject $subject) use ($examService, $recentQuestionIds): Subject {
+                    $subject->setAttribute(
+                        'eligible_question_count',
+                        count($examService->eligibleQuestions($subject, $recentQuestionIds)),
+                    );
+
+                    return $subject;
+                });
+        }
+
+        return view('student.subjects', [
+            'classGrade' => $classGrade,
+            'pendingAttempts' => $pendingAttempts,
+            'subjects' => $subjects,
+        ]);
+    }
+
+    public function start(
+        Request $request,
+        Subject $subject,
+        StudentExamService $examService,
+    ): RedirectResponse {
+        $student = $request->user();
+        abort_if($student->role === 'admin', 403);
+        abort_unless($student->class_grade_id !== null, 403);
+        abort_unless((int) $subject->class_grade_id === (int) $student->class_grade_id, 404);
+
+        $attempt = $examService->start($student, $subject);
+
+        return redirect()->route('student.exams.show', $attempt);
+    }
+
+    public function show(Request $request, ExamAttempt $examAttempt): View|RedirectResponse
+    {
+        $this->authorizeAttempt($request->user(), $examAttempt);
+
+        if ($examAttempt->submitted_at !== null) {
+            return redirect()->route('student.exams.result', $examAttempt);
+        }
+
+        $questions = collect($examAttempt->questions)
+            ->map(fn (array $question): array => [
+                'question_id' => $question['question_id'],
+                'question_number' => $question['question_number'],
+                'topic' => $question['topic'],
+                'question' => $question['question'],
+                'answer_options' => $question['answer_options'],
+                'image_path' => $question['image_path'],
+            ])
+            ->all();
+
+        return view('student.exam', [
+            'attempt' => $examAttempt,
+            'questions' => $questions,
+        ]);
+    }
+
+    public function submit(
+        Request $request,
+        ExamAttempt $examAttempt,
+        StudentExamService $examService,
+    ): RedirectResponse {
+        $student = $request->user();
+        $this->authorizeAttempt($student, $examAttempt);
+
+        if ($examAttempt->submitted_at !== null) {
+            return redirect()->route('student.exams.result', $examAttempt);
+        }
+
+        $validated = $request->validate([
+            'answers' => ['required', 'array', 'size:5'],
+            'answers.*' => ['required', 'string', Rule::in(['A', 'B', 'C', 'D'])],
+        ]);
+
+        $submittedAttempt = $examService->submit($student, $examAttempt, $validated['answers']);
+
+        return redirect()->route('student.exams.result', $submittedAttempt);
+    }
+
+    public function result(Request $request, ExamAttempt $examAttempt): View|RedirectResponse
+    {
+        $this->authorizeAttempt($request->user(), $examAttempt);
+
+        if ($examAttempt->submitted_at === null) {
+            return redirect()->route('student.exams.show', $examAttempt);
+        }
+
+        return view('student.result', ['attempt' => $examAttempt]);
+    }
+
+    private function authorizeAttempt(User $student, ExamAttempt $attempt): void
+    {
+        abort_if($student->role === 'admin', 403);
+        abort_unless((int) $attempt->user_id === (int) $student->id, 404);
+    }
+}
