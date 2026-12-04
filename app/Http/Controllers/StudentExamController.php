@@ -65,8 +65,11 @@ class StudentExamController extends Controller
         return redirect()->route('student.exams.show', $attempt);
     }
 
-    public function show(Request $request, ExamAttempt $examAttempt): View|RedirectResponse
-    {
+    public function show(
+        Request $request,
+        ExamAttempt $examAttempt,
+        QuestionImageStorage $imageStorage,
+    ): View|RedirectResponse {
         $this->authorizeAttempt($request->user(), $examAttempt);
 
         if ($examAttempt->submitted_at !== null) {
@@ -81,6 +84,9 @@ class StudentExamController extends Controller
                 'question' => $question['question'],
                 'answer_options' => $question['answer_options'],
                 'image_path' => $question['image_path'],
+                'image_url' => is_string($question['image_path'] ?? null)
+                    ? $imageStorage->publicUrl($question['image_path'])
+                    : null,
             ])
             ->all();
 

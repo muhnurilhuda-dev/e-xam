@@ -5,6 +5,7 @@ use App\Models\ExamAttempt;
 use App\Models\Subject;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
 uses(RefreshDatabase::class);
@@ -121,7 +122,29 @@ it('shows only subjects assigned to the students class grade', function () {
         ->get(route('student.subjects.index'))
         ->assertOk()
         ->assertSee('Mathematics')
-        ->assertDontSee('Biology');
+        ->assertDontSee('Biology')
+        ->assertSee('Five eligible questions are selected at random.')
+        ->assertSee('seven-day question cooldown')
+        ->assertSee('@submit.prevent="confirmStart()"', false);
+});
+
+it('shows a live running exam hero on the student menu', function () {
+    $classGrade = studentExamGrade();
+    $student = User::factory()->create(['class_grade_id' => $classGrade->id]);
+    $subject = studentExamSubject($classGrade, name: 'Mathematics');
+
+    $this->actingAs($student)->post(route('student.exams.start', $subject));
+    $attempt = ExamAttempt::query()->firstOrFail();
+
+    $this->get(route('student.subjects.index'))
+        ->assertOk()
+        ->assertSee('Your exam is still running')
+        ->assertSee('Mathematics')
+        ->assertSee('Grade One · Elementary')
+        ->assertSee('Time elapsed')
+        ->assertSee('Return to exam')
+        ->assertSee(route('student.exams.show', $attempt), false)
+        ->assertSee('elapsedLabel', false);
 });
 
 it('does not let students start exams from another class grade', function () {
@@ -187,6 +210,16 @@ it('starts an exam with five unique questions and records their exposure', funct
 
     $this->get(route('student.exams.show', $attempt))
         ->assertOk()
+        ->assertSee('Question navigation')
+        ->assertSee('Submit exam')
+        ->assertSee('Review your answers')
+        ->assertSee('@submit.prevent="confirmSubmit()"', false)
+        ->assertSee('@click.prevent="confirmLeave($el.href)"', false)
+        ->assertSee('The exam keeps running even if you go back or sign out.')
+        ->assertSee('Leave running')
+        ->assertSee('window.history.go(-2)', false)
+        ->assertSee('currentIndex === 0', false)
+        ->assertSee('answers['.$questionIds[0].']', false)
         ->assertDontSee('answer_key')
         ->assertDontSee('key_answers');
 });
@@ -394,7 +427,7 @@ it('shows only the signed-in students completed exam history', function () {
     $classGrade = studentExamGrade();
     $student = User::factory()->create(['name' => 'History Student', 'class_grade_id' => $classGrade->id]);
     $otherStudent = User::factory()->create(['name' => 'Other Student', 'class_grade_id' => $classGrade->id]);
-    finishedStudentExamAttempt($student, 'Mathematics', 'Grade One · Elementary', 25, 125);
+    $attempt = finishedStudentExamAttempt($student, 'Mathematics', 'Grade One · Elementary', 25, 125);
     finishedStudentExamAttempt($otherStudent, 'Science', 'Grade One · Elementary', 15, 95);
 
     $this->actingAs($student)
@@ -405,15 +438,153 @@ it('shows only the signed-in students completed exam history', function () {
         ->assertSee('Mathematics')
         ->assertSee('25')
         ->assertSee('02:05')
+        ->assertSee(route('student.history.show', $attempt), false)
         ->assertDontSee('Other Student')
         ->assertDontSee('Science');
+});
+
+it('shows answer choices and explanations on a completed exam review', function () {
+    $classGrade = studentExamGrade();
+    $student = User::factory()->create(['class_grade_id' => $classGrade->id]);
+    $questions = studentExamQuestionSet();
+
+    foreach ($questions as $index => $question) {
+        $questions[$index]['short_explanation'] = 'Study explanation for question '.($index + 1).'.';
+        $questions[$index]['notes'] = 'Study note for question '.($index + 1).'.';
+    }
+    $subject = studentExamSubject($classGrade);
+    $questions[0]['image_path'] = "questions/{$subject->id}/review-image.png";
+    $subject->update(['questions' => $questions]);
+    $publicUrl = 'https://example.supabase.co/storage/v1/object/public/question-images';
+    Storage::fake('supabase', ['url' => $publicUrl]);
+
+    $this->actingAs($student)->post(route('student.exams.start', $subject));
+    $attempt = ExamAttempt::query()->firstOrFail();
+    $snapshot = $attempt->questions[0];
+    $sourceQuestion = collect($questions)->firstWhere('question_id', $snapshot['question_id']);
+
+    expect($snapshot['key_answers'])->toBe($sourceQuestion['key_answers'])
+        ->and($snapshot['short_explanation'])->toBe($sourceQuestion['short_explanation'])
+        ->and($snapshot['notes'])->toBe($sourceQuestion['notes']);
+
+    $this->get(route('student.exams.show', $attempt))
+        ->assertOk()
+        ->assertSee($publicUrl.'/questions/'.$subject->id.'/review-image.png')
+        ->assertDontSee('Study explanation for question 1.')
+        ->assertDontSee('Study note for question 1.');
+
+    $answers = array_fill_keys(array_column($attempt->questions, 'question_id'), 'A');
+
+    $this->actingAs($student)
+        ->post(route('student.exams.submit', $attempt), ['answers' => $answers])
+        ->assertRedirect(route('student.exams.result', $attempt));
+
+    $this->get(route('student.history.show', $attempt))
+        ->assertOk()
+        ->assertViewIs('exam-history.show')
+        ->assertSee('Your answer')
+        ->assertSee('Correct answer')
+        ->assertSee('Incorrect')
+        ->assertSee('Wrong A 1')
+        ->assertSee('Correct 1')
+        ->assertSee('Study explanation for question 1.')
+        ->assertSee('Study note for question 1.')
+        ->assertSee('aria-label="Question navigation"', false)
+        ->assertSee('Review question 1')
+        ->assertSee('Preview image for question 1')
+        ->assertSee('role="dialog"', false)
+        ->assertSee('Close image preview')
+        ->assertSee($publicUrl.'/questions/'.$subject->id.'/review-image.png');
+});
+
+it('recovers legacy explanations only while the matching question remains', function () {
+    $classGrade = studentExamGrade();
+    $student = User::factory()->create(['class_grade_id' => $classGrade->id]);
+    $questions = studentExamQuestionSet();
+
+    foreach ($questions as $index => $question) {
+        $questions[$index]['short_explanation'] = 'Legacy explanation '.($index + 1).'.';
+        $questions[$index]['notes'] = 'Legacy note '.($index + 1).'.';
+    }
+
+    $subject = studentExamSubject($classGrade);
+    $subject->update(['questions' => $questions]);
+    $legacyQuestions = array_map(
+        static fn (array $question): array => [
+            'question_id' => $question['question_id'],
+            'question_number' => $question['question_number'],
+            'topic' => $question['topic'],
+            'question' => $question['question'],
+            'answer_options' => $question['answer_options'],
+            'answer_key' => $question['answer_key'],
+            'image_path' => null,
+        ],
+        $questions,
+    );
+    $attempt = finishedStudentExamAttempt($student, 'Mathematics', 'Grade One · Elementary', 25, 125);
+    $attempt->update([
+        'subject_id' => $subject->id,
+        'questions' => $legacyQuestions,
+        'answers' => array_fill_keys(array_column($legacyQuestions, 'question_id'), 'B'),
+    ]);
+
+    $this->actingAs($student)
+        ->get(route('student.history.show', $attempt))
+        ->assertOk()
+        ->assertSee('Legacy explanation 1.')
+        ->assertSee('Legacy note 1.');
+
+    $subject->update(['questions' => studentExamQuestionSet()]);
+
+    $this->get(route('student.history.show', $attempt))
+        ->assertOk()
+        ->assertSee('Explanation is unavailable for this history entry.');
+});
+
+it('limits exam review to the owner and completed attempts while allowing admins', function () {
+    $classGrade = studentExamGrade();
+    $owner = User::factory()->create(['name' => 'Review Owner', 'class_grade_id' => $classGrade->id]);
+    $otherStudent = User::factory()->create(['class_grade_id' => $classGrade->id]);
+    $subject = studentExamSubject($classGrade);
+    $attempt = finishedStudentExamAttempt($owner, 'Mathematics', 'Grade One · Elementary', 25, 140);
+    $attemptQuestions = $subject->questions;
+    $attempt->update([
+        'subject_id' => $subject->id,
+        'questions' => $attemptQuestions,
+        'answers' => array_fill_keys(array_column($attemptQuestions, 'question_id'), 'B'),
+    ]);
+
+    $this->actingAs($otherStudent)
+        ->get(route('student.history.show', $attempt))
+        ->assertNotFound();
+
+    $admin = studentExamAdmin();
+
+    $this->actingAs($admin)
+        ->get(route('admin.exam-history.show', $attempt))
+        ->assertOk()
+        ->assertSee('Review Owner');
+
+    $this->get(route('student.history.show', $attempt))->assertForbidden();
+
+    $this->actingAs($owner)->post(route('student.exams.start', $subject));
+    $unfinishedAttempt = ExamAttempt::query()
+        ->where('user_id', $owner->id)
+        ->whereNull('submitted_at')
+        ->firstOrFail();
+
+    $this->get(route('student.history.show', $unfinishedAttempt))->assertNotFound();
+
+    $this->actingAs($admin)
+        ->get(route('admin.exam-history.show', $unfinishedAttempt))
+        ->assertNotFound();
 });
 
 it('allows admins to view all completed exam history snapshots', function () {
     $classGrade = studentExamGrade();
     $firstStudent = User::factory()->create(['name' => 'First Student', 'class_grade_id' => $classGrade->id]);
     $secondStudent = User::factory()->create(['name' => 'Second Student', 'class_grade_id' => $classGrade->id]);
-    finishedStudentExamAttempt($firstStudent, 'Mathematics', 'Grade One · Elementary', 30, 580);
+    $firstAttempt = finishedStudentExamAttempt($firstStudent, 'Mathematics', 'Grade One · Elementary', 30, 580);
     finishedStudentExamAttempt($secondStudent, 'Science', 'Grade One · Elementary', 10, 620);
 
     $this->actingAs(studentExamAdmin())
@@ -423,6 +594,7 @@ it('allows admins to view all completed exam history snapshots', function () {
         ->assertSee('Second Student')
         ->assertSee('Mathematics')
         ->assertSee('Science')
+        ->assertSee(route('admin.exam-history.show', $firstAttempt), false)
         ->assertSee('09:40');
 });
 

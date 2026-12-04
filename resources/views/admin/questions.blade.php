@@ -11,6 +11,26 @@
             [x-cloak] {
                 display: none !important;
             }
+
+            @keyframes import-progress-indeterminate {
+                from {
+                    transform: translateX(-100%);
+                }
+
+                to {
+                    transform: translateX(300%);
+                }
+            }
+
+            .import-progress-indeterminate {
+                animation: import-progress-indeterminate 1.2s ease-in-out infinite;
+            }
+
+            @media (prefers-reduced-motion: reduce) {
+                .import-progress-indeterminate {
+                    animation: none;
+                }
+            }
         </style>
 
         @vite(['resources/css/app.css', 'resources/js/app.js'])
@@ -225,7 +245,7 @@
                                                     <button
                                                         type="button"
                                                         @click="openImagePreview($event.currentTarget)"
-                                                        data-image-src="{{ '/storage/'.ltrim($question['image_path'], '/') }}"
+                                                        data-image-src="{{ rtrim($imageBaseUrl, '/').'/'.ltrim($question['image_path'], '/') }}"
                                                         data-image-alt="{{ $question['question'] ?? 'Question illustration' }}"
                                                         aria-label="Preview image for question {{ $question['question_number'] ?? $index + 1 }}"
                                                         title="Preview image"
@@ -710,9 +730,29 @@
                 step.querySelector('[data-step-detail]').textContent = detail;
             }
 
-            function setImportProgress(container, percent, status) {
-                container.querySelector('#import-upload-fill').style.width = `${percent}%`;
+            function setImportProgress(container, percent, status, label = 'Workbook upload') {
+                const progressBar = container.querySelector('[role="progressbar"]');
+                const fill = container.querySelector('#import-upload-fill');
+
+                progressBar.removeAttribute('aria-valuetext');
+                progressBar.setAttribute('aria-valuenow', String(percent));
+                fill.classList.remove('import-progress-indeterminate');
+                fill.style.width = `${percent}%`;
+                container.querySelector('#import-progress-label').textContent = label;
                 container.querySelector('#import-upload-percent').textContent = `${percent}%`;
+                container.querySelector('#import-progress-status').textContent = status;
+            }
+
+            function setImportProcessing(container, status) {
+                const progressBar = container.querySelector('[role="progressbar"]');
+                const fill = container.querySelector('#import-upload-fill');
+
+                progressBar.removeAttribute('aria-valuenow');
+                progressBar.setAttribute('aria-valuetext', status);
+                fill.style.width = '35%';
+                fill.classList.add('import-progress-indeterminate');
+                container.querySelector('#import-progress-label').textContent = 'Server processing';
+                container.querySelector('#import-upload-percent').textContent = 'Processing…';
                 container.querySelector('#import-progress-status').textContent = status;
             }
 
@@ -741,7 +781,7 @@
                     [2, 3, 4].forEach((number) => {
                         updateImportStep(container, number, 'complete', 'Complete');
                     });
-                    setImportProgress(container, 100, 'Import complete');
+                    setImportProgress(container, 100, 'Import complete', 'Import complete');
                     await new Promise((resolve) => setTimeout(resolve, 450));
                     window.Swal.close();
 
@@ -773,7 +813,7 @@
                     updateImportStep(container, 4, 'waiting', 'No questions were saved.');
                 }
 
-                setImportProgress(container, 100, 'Import stopped');
+                setImportProgress(container, 100, 'Import stopped', 'Import stopped');
                 await new Promise((resolve) => setTimeout(resolve, 650));
                 window.Swal.close();
                 submit.disabled = false;
@@ -834,12 +874,12 @@
                         <div class="space-y-5 text-left">
                             <div>
                                 <div class="mb-2 flex items-center justify-between gap-3 text-xs">
-                                    <span class="font-semibold text-slate-700">Workbook upload</span>
+                                    <span id="import-progress-label" class="font-semibold text-slate-700">Workbook upload</span>
                                     <span id="import-upload-percent" class="font-semibold text-indigo-700">0%</span>
                                 </div>
                                 <div
                                     role="progressbar"
-                                    aria-label="Workbook upload progress"
+                                    aria-label="Question import progress"
                                     aria-valuemin="0"
                                     aria-valuemax="100"
                                     aria-valuenow="0"
@@ -913,7 +953,7 @@
                             uploadComplete = true;
                             updateImportStep(container, 1, 'complete', 'Upload complete.');
                             updateImportStep(container, 2, 'active', 'Checking the template and reading workbook rows.');
-                            setImportProgress(container, 100, 'Upload complete. Server is processing the workbook.');
+                            setImportProcessing(container, 'Upload complete. Server is processing the workbook.');
                         });
 
                         request.addEventListener('load', () => {

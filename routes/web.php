@@ -21,6 +21,7 @@ Route::get('/profile', [ProfileController::class, 'show'])->middleware('auth')->
 Route::middleware('auth')->prefix('student')->name('student.')->group(function () {
     Route::get('/subjects', [StudentExamController::class, 'index'])->name('subjects.index');
     Route::get('/exam-history', [ExamHistoryController::class, 'studentIndex'])->name('history.index');
+    Route::get('/exam-history/{examAttempt}', [ExamHistoryController::class, 'studentShow'])->name('history.show');
     Route::post('/subjects/{subject}/exams', [StudentExamController::class, 'start'])->name('exams.start');
     Route::get('/exams/{examAttempt}', [StudentExamController::class, 'show'])->name('exams.show');
     Route::post('/exams/{examAttempt}', [StudentExamController::class, 'submit'])->name('exams.submit');
@@ -36,6 +37,7 @@ Route::middleware(['auth', 'admin'])->prefix('admin')->name('admin.')->group(fun
     Route::get('/students', [AdminStudentController::class, 'index'])->name('students.index');
     Route::put('/students/{student}', [AdminStudentController::class, 'update'])->name('students.update');
     Route::get('/exam-history', [ExamHistoryController::class, 'adminIndex'])->name('exam-history.index');
+    Route::get('/exam-history/{examAttempt}', [ExamHistoryController::class, 'adminShow'])->name('exam-history.show');
 
     Route::get('/subjects', [SubjectController::class, 'index'])->name('subjects.index');
     Route::post('/subjects', [SubjectController::class, 'store'])->name('subjects.store');

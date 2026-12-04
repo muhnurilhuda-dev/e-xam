@@ -90,6 +90,9 @@ class StudentExamService
                     'question' => $question['question'],
                     'answer_options' => $question['answer_options'],
                     'answer_key' => $question['answer_key'],
+                    'key_answers' => $question['key_answers'] ?? null,
+                    'short_explanation' => $question['short_explanation'] ?? null,
+                    'notes' => $question['notes'] ?? null,
                     'image_path' => $question['image_path'] ?? null,
                 ])
                 ->values()

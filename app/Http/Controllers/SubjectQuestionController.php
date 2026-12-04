@@ -11,16 +11,17 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
+use InvalidArgumentException;
 use JsonException;
 use Throwable;
 
 class SubjectQuestionController extends Controller
 {
-    public function index(Subject $subject): View
+    public function index(Subject $subject, QuestionImageStorage $imageStorage): View
     {
         return view('admin.questions', [
             'subject' => $subject,
-            'imageBaseUrl' => '/storage',
+            'imageBaseUrl' => $imageStorage->publicUrlBase(),
         ]);
     }
 
@@ -89,7 +90,14 @@ class SubjectQuestionController extends Controller
                 );
 
                 foreach ($uploadedImages as $index => $file) {
-                    $path = $imageStorage->storeUpload($file, $lockedSubject->id);
+                    try {
+                        $path = $imageStorage->storeUpload($file, $lockedSubject->id);
+                    } catch (InvalidArgumentException $exception) {
+                        throw ValidationException::withMessages([
+                            "image_files.{$index}" => $exception->getMessage(),
+                        ]);
+                    }
+
                     $storedPaths[] = $path;
                     $questions[(int) $index]['image_path'] = $path;
                 }
