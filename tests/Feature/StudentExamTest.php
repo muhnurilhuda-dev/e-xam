@@ -5,6 +5,7 @@ use App\Models\ExamAttempt;
 use App\Models\Subject;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
@@ -56,6 +57,11 @@ function studentExamAdmin(): User
     $admin->forceFill(['role' => 'admin'])->save();
 
     return $admin;
+}
+
+function studentExamEvidenceImage(string $name = 'evidence.png'): UploadedFile
+{
+    return UploadedFile::fake()->image($name, 24, 24);
 }
 
 function finishedStudentExamAttempt(
@@ -145,6 +151,50 @@ it('shows a live running exam hero on the student menu', function () {
         ->assertSee('Return to exam')
         ->assertSee(route('student.exams.show', $attempt), false)
         ->assertSee('elapsedLabel', false);
+});
+
+it('places the evidence picker under question navigation with removable image previews', function () {
+    $classGrade = studentExamGrade();
+    $student = User::factory()->create(['class_grade_id' => $classGrade->id]);
+    $subject = studentExamSubject($classGrade);
+
+    $this->actingAs($student)->post(route('student.exams.start', $subject));
+    $attempt = ExamAttempt::query()->firstOrFail();
+    $response = $this->get(route('student.exams.show', $attempt));
+    $html = $response->getContent();
+    $questionNavigationPosition = strpos($html, 'aria-label="Question navigation"');
+    $evidencePickerPosition = strpos($html, 'Choose images');
+
+    $response->assertOk()
+        ->assertSee('multiple', false)
+        ->assertSee('removeEvidenceFile(image.id)', false)
+        ->assertSee('openImagePreview(image, $el)', false)
+        ->assertSee('role="dialog"', false)
+        ->assertSee('Evidence preview');
+
+    expect($evidencePickerPosition)->toBeGreaterThan($questionNavigationPosition);
+});
+
+it('locks sidebar navigation and account controls while an exam is in progress', function () {
+    $classGrade = studentExamGrade();
+    $student = User::factory()->create(['class_grade_id' => $classGrade->id]);
+    $subject = studentExamSubject($classGrade);
+
+    $this->actingAs($student)->post(route('student.exams.start', $subject));
+    $attempt = ExamAttempt::query()->firstOrFail();
+    $response = $this->get(route('student.exams.show', $attempt));
+    $html = $response->getContent();
+
+    $response->assertOk()
+        ->assertSee('Exam in progress')
+        ->assertSee('Navigation is locked while you complete this exam.', false)
+        ->assertSee('backdrop-blur-md', false)
+        ->assertSee('aria-label="Main navigation" inert', false)
+        ->assertSee('disabled aria-disabled="true"', false)
+        ->assertSee('title="Sign out is unavailable while an exam is in progress."', false)
+        ->assertSee('examInProgress: true', false);
+
+    expect(substr_count($html, 'href="'.route('profile.show').'"'))->toBe(1);
 });
 
 it('does not let students start exams from another class grade', function () {
@@ -298,8 +348,129 @@ it('does not allow another student to view an exam attempt', function () {
         ->assertNotFound();
 });
 
+it('requires evidence images before an exam can be submitted', function () {
+    $classGrade = studentExamGrade();
+    $student = User::factory()->create(['class_grade_id' => $classGrade->id]);
+    $subject = studentExamSubject($classGrade);
+
+    $this->actingAs($student)->post(route('student.exams.start', $subject));
+    $attempt = ExamAttempt::query()->firstOrFail();
+    $answers = array_fill_keys(array_column($attempt->questions, 'question_id'), 'B');
+
+    $this->actingAs($student)
+        ->post(route('student.exams.submit', $attempt), ['answers' => $answers])
+        ->assertSessionHasErrors([
+            'evidence' => 'Upload at least one evidence image before submitting your exam.',
+        ]);
+
+    expect($attempt->fresh()->submitted_at)->toBeNull()
+        ->and($attempt->fresh()->evidence)->toBeNull()
+        ->and($student->fresh()->total_points)->toBe(0);
+});
+
+it('rejects unsupported, oversized, and excessive evidence uploads', function () {
+    Storage::fake('supabase');
+    $classGrade = studentExamGrade();
+    $student = User::factory()->create(['class_grade_id' => $classGrade->id]);
+    $subject = studentExamSubject($classGrade);
+
+    $this->actingAs($student)->post(route('student.exams.start', $subject));
+    $attempt = ExamAttempt::query()->firstOrFail();
+    $answers = array_fill_keys(array_column($attempt->questions, 'question_id'), 'B');
+    $tooManyImages = array_map(
+        fn (int $index): UploadedFile => studentExamEvidenceImage('evidence-'.$index.'.png'),
+        range(1, 6),
+    );
+
+    $this->actingAs($student)
+        ->post(route('student.exams.submit', $attempt), [
+            'answers' => $answers,
+            'evidence' => $tooManyImages,
+        ])
+        ->assertSessionHasErrors('evidence');
+
+    $this->post(route('student.exams.submit', $attempt), [
+        'answers' => $answers,
+        'evidence' => [UploadedFile::fake()->createWithContent('notes.txt', 'not an image')],
+    ])->assertSessionHasErrors('evidence.0');
+
+    $png = studentExamEvidenceImage();
+    $pngContents = file_get_contents($png->getRealPath());
+    $oversizedImage = UploadedFile::fake()->createWithContent(
+        'oversized.png',
+        $pngContents.str_repeat('0', 5 * 1024 * 1024),
+    );
+
+    $this->post(route('student.exams.submit', $attempt), [
+        'answers' => $answers,
+        'evidence' => [$oversizedImage],
+    ])->assertSessionHasErrors('evidence.0');
+
+    expect($attempt->fresh()->submitted_at)->toBeNull()
+        ->and($attempt->fresh()->evidence)->toBeNull()
+        ->and(Storage::disk('supabase')->allFiles('exam-evidence/'.$attempt->id))->toBe([]);
+});
+
+it('stores multiple original evidence images and displays them to the owner and admins', function () {
+    $publicUrl = 'https://example.supabase.co/storage/v1/object/public/evidence';
+    Storage::fake('supabase', ['url' => $publicUrl]);
+    $classGrade = studentExamGrade();
+    $student = User::factory()->create(['class_grade_id' => $classGrade->id]);
+    $otherStudent = User::factory()->create(['class_grade_id' => $classGrade->id]);
+    $subject = studentExamSubject($classGrade);
+
+    $this->actingAs($student)->post(route('student.exams.start', $subject));
+    $attempt = ExamAttempt::query()->firstOrFail();
+    $answers = array_fill_keys(array_column($attempt->questions, 'question_id'), 'B');
+    $evidence = [
+        studentExamEvidenceImage('work-one.png'),
+        studentExamEvidenceImage('work-two.jpg'),
+    ];
+    $originalContents = array_map(
+        fn (UploadedFile $file): string => file_get_contents($file->getRealPath()),
+        $evidence,
+    );
+
+    $this->actingAs($student)
+        ->post(route('student.exams.submit', $attempt), [
+            'answers' => $answers,
+            'evidence' => $evidence,
+        ])
+        ->assertRedirect(route('student.exams.result', $attempt));
+
+    $savedEvidence = $attempt->fresh()->evidence;
+    expect($savedEvidence)->toHaveCount(2);
+
+    $evidenceUrls = [];
+
+    foreach ($savedEvidence as $index => $path) {
+        expect(Storage::disk('supabase')->exists($path))->toBeTrue()
+            ->and(Storage::disk('supabase')->get($path))->toBe($originalContents[$index]);
+        $evidenceUrls[] = Storage::disk('supabase')->url($path);
+    }
+
+    $this->actingAs($student)
+        ->get(route('student.history.show', $attempt))
+        ->assertOk()
+        ->assertSee('Submitted evidence')
+        ->assertSee($evidenceUrls[0])
+        ->assertSee($evidenceUrls[1]);
+
+    $this->actingAs($otherStudent)
+        ->get(route('student.history.show', $attempt))
+        ->assertNotFound();
+
+    $this->actingAs(studentExamAdmin())
+        ->get(route('admin.exam-history.show', $attempt))
+        ->assertOk()
+        ->assertSee('Submitted evidence')
+        ->assertSee($evidenceUrls[0])
+        ->assertSee($evidenceUrls[1]);
+});
+
 it('awards five points per correct answer without a partial-score bonus', function () {
     $this->travelTo(now());
+    Storage::fake('supabase');
     $classGrade = studentExamGrade();
     $student = User::factory()->create(['class_grade_id' => $classGrade->id]);
     $subject = studentExamSubject($classGrade);
@@ -314,7 +485,10 @@ it('awards five points per correct answer without a partial-score bonus', functi
 
     $this->travelTo($attempt->started_at->copy()->addMinutes(9));
     $this->actingAs($student)
-        ->post(route('student.exams.submit', $attempt), ['answers' => $answers])
+        ->post(route('student.exams.submit', $attempt), [
+            'answers' => $answers,
+            'evidence' => [studentExamEvidenceImage()],
+        ])
         ->assertRedirect(route('student.exams.result', $attempt));
 
     expect($attempt->fresh()->correct_count)->toBe(3)
@@ -324,6 +498,7 @@ it('awards five points per correct answer without a partial-score bonus', functi
 
 it('awards the perfect-score bonus when submitted before ten minutes', function () {
     $this->travelTo(now());
+    Storage::fake('supabase');
     $classGrade = studentExamGrade();
     $student = User::factory()->create(['class_grade_id' => $classGrade->id]);
     $subject = studentExamSubject($classGrade);
@@ -334,7 +509,10 @@ it('awards the perfect-score bonus when submitted before ten minutes', function 
 
     $this->travelTo($attempt->started_at->copy()->addMinutes(9)->addSeconds(59));
     $this->actingAs($student)
-        ->post(route('student.exams.submit', $attempt), ['answers' => $answers])
+        ->post(route('student.exams.submit', $attempt), [
+            'answers' => $answers,
+            'evidence' => [studentExamEvidenceImage()],
+        ])
         ->assertRedirect(route('student.exams.result', $attempt));
 
     expect($attempt->fresh()->points_awarded)->toBe(30)
@@ -343,6 +521,7 @@ it('awards the perfect-score bonus when submitted before ten minutes', function 
 
 it('does not award the perfect-score bonus at exactly ten minutes', function () {
     $this->travelTo(now());
+    Storage::fake('supabase');
     $classGrade = studentExamGrade();
     $student = User::factory()->create(['class_grade_id' => $classGrade->id]);
     $subject = studentExamSubject($classGrade);
@@ -353,7 +532,10 @@ it('does not award the perfect-score bonus at exactly ten minutes', function () 
 
     $this->travelTo($attempt->started_at->copy()->addMinutes(10));
     $this->actingAs($student)
-        ->post(route('student.exams.submit', $attempt), ['answers' => $answers])
+        ->post(route('student.exams.submit', $attempt), [
+            'answers' => $answers,
+            'evidence' => [studentExamEvidenceImage()],
+        ])
         ->assertRedirect(route('student.exams.result', $attempt));
 
     expect($attempt->fresh()->points_awarded)->toBe(25)
@@ -361,7 +543,51 @@ it('does not award the perfect-score bonus at exactly ten minutes', function () 
         ->and($student->fresh()->total_points)->toBe(25);
 });
 
+it('accepts Option E in student exams and displays it in exam review', function () {
+    $this->travelTo(now());
+    Storage::fake('supabase');
+    $classGrade = studentExamGrade();
+    $student = User::factory()->create(['class_grade_id' => $classGrade->id]);
+    $questions = array_map(static function (array $question): array {
+        $question['answer_options']['E'] = 'Correct E '.$question['question_number'];
+        $question['answer_key'] = 'E';
+        $question['key_answers'] = $question['answer_options']['E'];
+
+        return $question;
+    }, studentExamQuestionSet());
+    $subject = studentExamSubject($classGrade);
+    $subject->update(['questions' => $questions]);
+
+    $this->actingAs($student)
+        ->post(route('student.exams.start', $subject))
+        ->assertRedirect();
+
+    $attempt = ExamAttempt::query()->firstOrFail();
+    $this->get(route('student.exams.show', $attempt))
+        ->assertOk()
+        ->assertSee('value="E"', false);
+
+    $answers = array_fill_keys(array_column($attempt->questions, 'question_id'), 'E');
+    $this->travelTo($attempt->started_at->copy()->addMinute());
+
+    $this->post(route('student.exams.submit', $attempt), [
+        'answers' => $answers,
+        'evidence' => [studentExamEvidenceImage()],
+    ])
+        ->assertRedirect(route('student.exams.result', $attempt));
+
+    expect($attempt->fresh()->correct_count)->toBe(5)
+        ->and($attempt->fresh()->points_awarded)->toBe(30)
+        ->and($student->fresh()->total_points)->toBe(30);
+
+    $this->get(route('student.history.show', $attempt))
+        ->assertOk()
+        ->assertSee('Correct E')
+        ->assertSee('Correct answer');
+});
+
 it('rejects answers for questions outside the attempt', function () {
+    Storage::fake('supabase');
     $classGrade = studentExamGrade();
     $student = User::factory()->create(['class_grade_id' => $classGrade->id]);
     $subject = studentExamSubject($classGrade);
@@ -374,14 +600,20 @@ it('rejects answers for questions outside the attempt', function () {
     ), 'A');
 
     $this->actingAs($student)
-        ->post(route('student.exams.submit', $attempt), ['answers' => $answers])
+        ->post(route('student.exams.submit', $attempt), [
+            'answers' => $answers,
+            'evidence' => [studentExamEvidenceImage()],
+        ])
         ->assertSessionHasErrors('answers');
 
-    expect($attempt->fresh()->submitted_at)->toBeNull();
+    expect($attempt->fresh()->submitted_at)->toBeNull()
+        ->and($attempt->fresh()->evidence)->toBeNull()
+        ->and(Storage::disk('supabase')->allFiles('exam-evidence/'.$attempt->id))->toBe([]);
 });
 
 it('returns the saved result when the same attempt is submitted again', function () {
     $this->travelTo(now());
+    Storage::fake('supabase');
     $classGrade = studentExamGrade();
     $student = User::factory()->create(['class_grade_id' => $classGrade->id]);
     $subject = studentExamSubject($classGrade);
@@ -391,7 +623,10 @@ it('returns the saved result when the same attempt is submitted again', function
     $answers = array_fill_keys(array_column($attempt->questions, 'question_id'), 'B');
 
     $this->actingAs($student)
-        ->post(route('student.exams.submit', $attempt), ['answers' => $answers])
+        ->post(route('student.exams.submit', $attempt), [
+            'answers' => $answers,
+            'evidence' => [studentExamEvidenceImage()],
+        ])
         ->assertRedirect(route('student.exams.result', $attempt));
     $savedPoints = $attempt->fresh()->points_awarded;
     $savedTotalPoints = $student->fresh()->total_points;
@@ -470,13 +705,18 @@ it('shows answer choices and explanations on a completed exam review', function 
     $this->get(route('student.exams.show', $attempt))
         ->assertOk()
         ->assertSee($publicUrl.'/questions/'.$subject->id.'/review-image.png')
+        ->assertSee('aria-label="Preview question image"', false)
+        ->assertSee("'Question preview'", false)
         ->assertDontSee('Study explanation for question 1.')
         ->assertDontSee('Study note for question 1.');
 
     $answers = array_fill_keys(array_column($attempt->questions, 'question_id'), 'A');
 
     $this->actingAs($student)
-        ->post(route('student.exams.submit', $attempt), ['answers' => $answers])
+        ->post(route('student.exams.submit', $attempt), [
+            'answers' => $answers,
+            'evidence' => [studentExamEvidenceImage()],
+        ])
         ->assertRedirect(route('student.exams.result', $attempt));
 
     $this->get(route('student.history.show', $attempt))

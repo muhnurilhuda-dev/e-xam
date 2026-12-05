@@ -132,12 +132,15 @@
                                         async confirmStart() {
                                             if (this.starting) return;
 
-                                            const confirmation = await window.Swal.fire({
+                                            await window.Swal.fire({
                                                 icon: 'warning',
                                                 iconColor: '#d97706',
                                                 title: 'Start this exam?',
                                                 text: 'Five eligible questions are selected at random. The stopwatch and seven-day question cooldown begin immediately. If you leave or sign out, the attempt keeps running; submit your answers to end it.',
                                                 showCancelButton: true,
+                                                showLoaderOnConfirm: true,
+                                                allowOutsideClick: () => !window.Swal.isLoading(),
+                                                allowEscapeKey: () => !window.Swal.isLoading(),
                                                 confirmButtonText: 'Start exam',
                                                 cancelButtonText: 'Not now',
                                                 buttonsStyling: false,
@@ -149,12 +152,13 @@
                                                     cancelButton: 'rounded-xl bg-slate-100 px-5 py-3 text-sm font-semibold text-slate-700 transition hover:bg-slate-200 focus:outline-none focus:ring-4 focus:ring-slate-500/10',
                                                     actions: 'gap-3',
                                                 },
-                                            });
+                                                preConfirm: () => window.withModalButtonLoading('Starting…', () => {
+                                                    this.starting = true;
+                                                    this.$refs.startForm.submit();
 
-                                            if (confirmation.isConfirmed) {
-                                                this.starting = true;
-                                                this.$refs.startForm.submit();
-                                            }
+                                                    return new Promise(() => {});
+                                                }),
+                                            });
                                         },
                                     }"
                                     x-ref="startForm"

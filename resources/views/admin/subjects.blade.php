@@ -228,17 +228,6 @@
                 })[character]);
             }
 
-            async function showRequestError(response) {
-                const result = await response.json();
-                const validationErrors = Object.values(result.errors ?? {}).flat();
-
-                await window.Swal.fire({
-                    icon: 'error',
-                    title: 'Unable to save subject',
-                    text: validationErrors.join(' ') || result.message || 'The request could not be completed.',
-                });
-            }
-
             async function sendSubjectRequest(url, method, values) {
                 let response;
 
@@ -250,39 +239,33 @@
                             'Content-Type': 'application/json',
                             'X-CSRF-TOKEN': csrfToken,
                         },
-                        body: JSON.stringify(values),
+                        ...(values ? { body: JSON.stringify(values) } : {}),
                     });
                 } catch {
-                    await window.Swal.fire({
-                        icon: 'error',
-                        title: 'Connection error',
-                        text: 'The server could not be reached. Please try again.',
-                    });
+                    window.Swal.showValidationMessage('The server could not be reached. Please try again.');
 
-                    return;
+                    return false;
                 }
 
                 if (!response.ok) {
-                    await showRequestError(response);
+                    const result = await response.json();
+                    const validationErrors = Object.values(result.errors ?? {}).flat();
 
-                    return;
+                    window.Swal.showValidationMessage(
+                        validationErrors.join(' ') || result.message || 'The request could not be completed.',
+                    );
+
+                    return false;
                 }
 
-                const result = await response.json();
-
-                await window.Swal.fire({
-                    icon: 'success',
-                    title: 'Saved',
-                    text: result.message,
-                    timer: 1200,
-                    showConfirmButton: false,
-                });
-
-                window.location.reload();
+                return response.json();
             }
 
             async function openSubjectDialog(subject = null) {
                 const isEditing = subject !== null;
+                const url = isEditing
+                    ? updateUrlTemplate.replace('__id__', encodeURIComponent(subject.id))
+                    : storeUrl;
                 const dialog = await window.Swal.fire({
                     title: isEditing ? 'Edit subject' : 'Add subject',
                     html: `
@@ -307,6 +290,9 @@
                     `,
                     focusConfirm: false,
                     showCancelButton: true,
+                    showLoaderOnConfirm: true,
+                    allowOutsideClick: () => !window.Swal.isLoading(),
+                    allowEscapeKey: () => !window.Swal.isLoading(),
                     confirmButtonText: isEditing ? 'Save changes' : 'Create subject',
                     cancelButtonText: 'Cancel',
                     buttonsStyling: false,
@@ -319,23 +305,32 @@
                         const gradeSelect = document.getElementById('swal-class-grade');
                         gradeSelect.value = subject?.class_grade_id ?? '';
                     },
-                    preConfirm: () => {
-                        return {
-                            subject_name: document.getElementById('swal-subject-name').value.trim(),
-                            class_grade_id: Number(document.getElementById('swal-class-grade').value),
-                        };
-                    },
+                    preConfirm: () => window.withModalButtonLoading(
+                        'Saving…',
+                        () => sendSubjectRequest(
+                            url,
+                            isEditing ? 'PUT' : 'POST',
+                            {
+                                subject_name: document.getElementById('swal-subject-name').value.trim(),
+                                class_grade_id: Number(document.getElementById('swal-class-grade').value),
+                            },
+                        ),
+                    ),
                 });
 
                 if (!dialog.isConfirmed) {
                     return;
                 }
 
-                const url = isEditing
-                    ? updateUrlTemplate.replace('__id__', encodeURIComponent(subject.id))
-                    : storeUrl;
+                await window.Swal.fire({
+                    icon: 'success',
+                    title: 'Saved',
+                    text: dialog.value.message,
+                    timer: 1200,
+                    showConfirmButton: false,
+                });
 
-                await sendSubjectRequest(url, isEditing ? 'PUT' : 'POST', dialog.value);
+                window.location.reload();
             }
 
             document.getElementById('create-subject').addEventListener('click', () => {
@@ -359,6 +354,9 @@
                         title: 'Delete subject?',
                         text: button.dataset.name,
                         showCancelButton: true,
+                        showLoaderOnConfirm: true,
+                        allowOutsideClick: () => !window.Swal.isLoading(),
+                        allowEscapeKey: () => !window.Swal.isLoading(),
                         confirmButtonText: 'Delete',
                         cancelButtonText: 'Cancel',
                         buttonsStyling: false,
@@ -367,47 +365,23 @@
                             confirmButton: 'rounded-lg bg-rose-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-rose-700',
                             cancelButton: 'ml-2 rounded-lg bg-slate-100 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-200',
                         },
+                        preConfirm: () => window.withModalButtonLoading(
+                            'Deleting…',
+                            () => sendSubjectRequest(
+                                deleteUrlTemplate.replace('__id__', encodeURIComponent(button.dataset.id)),
+                                'DELETE',
+                            ),
+                        ),
                     });
 
                     if (!confirmation.isConfirmed) {
                         return;
                     }
 
-                    let response;
-
-                    try {
-                        response = await fetch(
-                            deleteUrlTemplate.replace('__id__', encodeURIComponent(button.dataset.id)),
-                            {
-                                method: 'DELETE',
-                                headers: {
-                                    'Accept': 'application/json',
-                                    'X-CSRF-TOKEN': csrfToken,
-                                },
-                            },
-                        );
-                    } catch {
-                        await window.Swal.fire({
-                            icon: 'error',
-                            title: 'Connection error',
-                            text: 'The server could not be reached. Please try again.',
-                        });
-
-                        return;
-                    }
-
-                    if (!response.ok) {
-                        await showRequestError(response);
-
-                        return;
-                    }
-
-                    const result = await response.json();
-
                     await window.Swal.fire({
                         icon: 'success',
                         title: 'Deleted',
-                        text: result.message,
+                        text: confirmation.value.message,
                         timer: 1200,
                         showConfirmButton: false,
                     });

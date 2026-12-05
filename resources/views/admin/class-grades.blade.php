@@ -208,17 +208,6 @@
                 })[character]);
             }
 
-            async function showRequestError(response) {
-                const result = await response.json();
-                const validationErrors = Object.values(result.errors ?? {}).flat();
-
-                await window.Swal.fire({
-                    icon: 'error',
-                    title: 'Unable to save changes',
-                    text: validationErrors.join(' ') || result.message || 'The request could not be completed.',
-                });
-            }
-
             async function saveClassGrade(url, method, values) {
                 let response;
 
@@ -233,36 +222,30 @@
                         body: JSON.stringify(values),
                     });
                 } catch {
-                    await window.Swal.fire({
-                        icon: 'error',
-                        title: 'Connection error',
-                        text: 'The server could not be reached. Please try again.',
-                    });
+                    window.Swal.showValidationMessage('The server could not be reached. Please try again.');
 
-                    return;
+                    return false;
                 }
 
                 if (!response.ok) {
-                    await showRequestError(response);
+                    const result = await response.json();
+                    const validationErrors = Object.values(result.errors ?? {}).flat();
 
-                    return;
+                    window.Swal.showValidationMessage(
+                        validationErrors.join(' ') || result.message || 'The request could not be completed.',
+                    );
+
+                    return false;
                 }
 
-                const result = await response.json();
-
-                await window.Swal.fire({
-                    icon: 'success',
-                    title: 'Saved',
-                    text: result.message,
-                    timer: 1300,
-                    showConfirmButton: false,
-                });
-
-                window.location.reload();
+                return response.json();
             }
 
             async function openClassGradeDialog(classGrade = null) {
                 const isEditing = classGrade !== null;
+                const url = isEditing
+                    ? updateUrlTemplate.replace('__id__', encodeURIComponent(classGrade.id))
+                    : storeUrl;
                 const result = await window.Swal.fire({
                     title: isEditing ? 'Edit class grade' : 'Add class grade',
                     html: `
@@ -283,6 +266,9 @@
                     `,
                     focusConfirm: false,
                     showCancelButton: true,
+                    showLoaderOnConfirm: true,
+                    allowOutsideClick: () => !window.Swal.isLoading(),
+                    allowEscapeKey: () => !window.Swal.isLoading(),
                     confirmButtonText: isEditing ? 'Save changes' : 'Create class grade',
                     cancelButtonText: 'Cancel',
                     buttonsStyling: false,
@@ -291,24 +277,35 @@
                         confirmButton: 'rounded-lg bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700',
                         cancelButton: 'ml-2 rounded-lg bg-slate-100 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-200',
                     },
-                    preConfirm: () => ({
-                        class_name: document.getElementById('swal-class-name').value.trim() || null,
-                        class_number: document.getElementById('swal-class-number').value === ''
-                            ? null
-                            : Number(document.getElementById('swal-class-number').value),
-                        school_category: document.getElementById('swal-school-category').value.trim() || null,
-                    }),
+                    preConfirm: () => window.withModalButtonLoading(
+                        'Saving…',
+                        () => saveClassGrade(
+                            url,
+                            isEditing ? 'PUT' : 'POST',
+                            {
+                                class_name: document.getElementById('swal-class-name').value.trim() || null,
+                                class_number: document.getElementById('swal-class-number').value === ''
+                                    ? null
+                                    : Number(document.getElementById('swal-class-number').value),
+                                school_category: document.getElementById('swal-school-category').value.trim() || null,
+                            },
+                        ),
+                    ),
                 });
 
                 if (!result.isConfirmed) {
                     return;
                 }
 
-                const url = isEditing
-                    ? updateUrlTemplate.replace('__id__', encodeURIComponent(classGrade.id))
-                    : storeUrl;
+                await window.Swal.fire({
+                    icon: 'success',
+                    title: 'Saved',
+                    text: result.value.message,
+                    timer: 1300,
+                    showConfirmButton: false,
+                });
 
-                await saveClassGrade(url, isEditing ? 'PUT' : 'POST', result.value);
+                window.location.reload();
             }
 
             document.getElementById('create-class-grade').addEventListener('click', () => {
@@ -333,6 +330,9 @@
                         title: 'Delete this class grade?',
                         text: 'Class grades with assigned subjects cannot be deleted.',
                         showCancelButton: true,
+                        showLoaderOnConfirm: true,
+                        allowOutsideClick: () => !window.Swal.isLoading(),
+                        allowEscapeKey: () => !window.Swal.isLoading(),
                         confirmButtonText: 'Delete',
                         cancelButtonText: 'Keep it',
                         buttonsStyling: false,
@@ -341,47 +341,23 @@
                             confirmButton: 'rounded-lg bg-rose-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-rose-700',
                             cancelButton: 'ml-2 rounded-lg bg-slate-100 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-200',
                         },
+                        preConfirm: () => window.withModalButtonLoading(
+                            'Deleting…',
+                            () => saveClassGrade(
+                                deleteUrlTemplate.replace('__id__', encodeURIComponent(button.dataset.id)),
+                                'DELETE',
+                            ),
+                        ),
                     });
 
                     if (!confirmation.isConfirmed) {
                         return;
                     }
 
-                    let response;
-
-                    try {
-                        response = await fetch(
-                            deleteUrlTemplate.replace('__id__', encodeURIComponent(button.dataset.id)),
-                            {
-                                method: 'DELETE',
-                                headers: {
-                                    'Accept': 'application/json',
-                                    'X-CSRF-TOKEN': csrfToken,
-                                },
-                            },
-                        );
-                    } catch {
-                        await window.Swal.fire({
-                            icon: 'error',
-                            title: 'Connection error',
-                            text: 'The server could not be reached. Please try again.',
-                        });
-
-                        return;
-                    }
-
-                    if (!response.ok) {
-                        await showRequestError(response);
-
-                        return;
-                    }
-
-                    const result = await response.json();
-
                     await window.Swal.fire({
                         icon: 'success',
                         title: 'Deleted',
-                        text: result.message,
+                        text: confirmation.value.message,
                         timer: 1300,
                         showConfirmButton: false,
                     });

@@ -21,7 +21,11 @@ function createAdminUser(): User
     return $admin;
 }
 
-function subjectQuestionPayload(?string $questionId = null, string $keyAnswer = '2'): array
+function subjectQuestionPayload(
+    ?string $questionId = null,
+    string $keyAnswer = '2',
+    bool $includeOptionE = false,
+): array
 {
     $answerOptions = [
         'A' => '1',
@@ -29,6 +33,10 @@ function subjectQuestionPayload(?string $questionId = null, string $keyAnswer = 
         'C' => '3',
         'D' => '4',
     ];
+
+    if ($includeOptionE) {
+        $answerOptions['E'] = '5';
+    }
 
     return [
         'question_id' => $questionId,
@@ -104,6 +112,8 @@ function animatedQuestionGifBytes(): string
 function questionWorkbookWithEmbeddedImage(
     string $correctAnswerText = '2',
     ?string $imageContents = null,
+    bool $includeOptionE = false,
+    string $answerKey = 'B',
 ): UploadedFile {
     $imagePath = tempnam(sys_get_temp_dir(), 'question-image-');
     $workbookPath = tempnam(sys_get_temp_dir(), 'question-workbook-');
@@ -118,22 +128,26 @@ function questionWorkbookWithEmbeddedImage(
         file_put_contents($imagePath, $imageContents ?? questionImageBytes());
 
         $worksheet = $spreadsheet->getActiveSheet();
+        $headers = [
+            'No',
+            'Topik Materi',
+            'Pertanyaan / Soal',
+            'Gambar',
+            'Opsi A',
+            'Opsi B',
+            'Opsi C',
+            'Opsi D',
+        ];
+        $questionRow = [1, 'Arithmetic', 'What is one plus one?', '-', '1', '2', '3', '4'];
+
+        if ($includeOptionE) {
+            array_splice($headers, 8, 0, ['Opsi E']);
+            array_splice($questionRow, 8, 0, ['5']);
+        }
+
         $worksheet->fromArray([
-            [
-                'No',
-                'Topik Materi',
-                'Pertanyaan / Soal',
-                'Gambar',
-                'Opsi A',
-                'Opsi B',
-                'Opsi C',
-                'Opsi D',
-                'Kunci',
-                'Teks Jawaban Benar',
-                'Pembahasan Singkat',
-                'Catatan',
-            ],
-            [1, 'Arithmetic', 'What is one plus one?', '-', '1', '2', '3', '4', 'B', $correctAnswerText, 'Add one and one.', ''],
+            array_merge($headers, ['Kunci', 'Teks Jawaban Benar', 'Pembahasan Singkat', 'Catatan']),
+            array_merge($questionRow, [$answerKey, $correctAnswerText, 'Add one and one.', '']),
         ]);
 
         $drawing = new Drawing;
@@ -225,6 +239,33 @@ it('saves normalized question fields on the questions endpoint', function () {
     expect(Str::isUuid($subject->fresh()->questions[0]['question_id']))->toBeTrue();
 });
 
+it('saves optional Option E and allows it as the correct answer', function () {
+    $classGrade = ClassGrade::create([
+        'class_name' => 'Grade One',
+        'class_number' => 1,
+        'school_category' => 'Elementary',
+    ]);
+    $subject = Subject::create([
+        'subject_name' => 'Mathematics',
+        'class_grade_id' => $classGrade->id,
+        'questions' => [],
+    ]);
+
+    $this->actingAs(createAdminUser())
+        ->putJson(route('admin.subjects.questions.update', $subject), [
+            'questions' => [subjectQuestionPayload(keyAnswer: '5', includeOptionE: true)],
+        ])
+        ->assertOk()
+        ->assertJsonPath('questions.0.answer_options.E', '5')
+        ->assertJsonPath('questions.0.answer_key', 'E')
+        ->assertJsonPath('questions.0.key_answers', '5');
+
+    $this->get(route('admin.subjects.questions.index', $subject))
+        ->assertOk()
+        ->assertSee("const letters = ['A', 'B', 'C', 'D', 'E'];", false)
+        ->assertSee('Opsi E (optional)', false);
+});
+
 it('allows subjects without questions', function () {
     $classGrade = ClassGrade::create([
         'class_name' => 'Grade Two',
@@ -296,6 +337,30 @@ it('rejects a correct answer that does not match an answer option', function () 
     expect($subject->fresh()->questions)->toBe([]);
 });
 
+it('rejects a duplicate optional Option E', function () {
+    $classGrade = ClassGrade::create([
+        'class_name' => 'Grade Three',
+        'class_number' => 3,
+        'school_category' => 'Elementary',
+    ]);
+    $subject = Subject::create([
+        'subject_name' => 'Mathematics',
+        'class_grade_id' => $classGrade->id,
+        'questions' => [],
+    ]);
+    $question = subjectQuestionPayload(keyAnswer: '2', includeOptionE: true);
+    $question['answer_options']['E'] = '2';
+
+    $this->actingAs(createAdminUser())
+        ->putJson(route('admin.subjects.questions.update', $subject), [
+            'questions' => [$question],
+        ])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors('questions.0.answer_options');
+
+    expect($subject->fresh()->questions)->toBe([]);
+});
+
 it('updates subjects and preserves existing question IDs', function () {
     $classGrade = ClassGrade::create([
         'class_name' => 'Grade Four',
@@ -349,6 +414,37 @@ it('imports an embedded image from the Gambar column', function () {
     expect($savedImage[0])->toBe(1)
         ->and($savedImage[1])->toBe(1)
         ->and($savedImage['mime'])->toBe('image/png');
+});
+
+it('imports Option E from the extended spreadsheet template', function () {
+    Storage::fake('supabase');
+    $classGrade = ClassGrade::create([
+        'class_name' => 'Grade Six',
+        'class_number' => 6,
+        'school_category' => 'Elementary',
+    ]);
+    $subject = Subject::create([
+        'subject_name' => 'Mathematics',
+        'class_grade_id' => $classGrade->id,
+        'questions' => [],
+    ]);
+
+    $this->actingAs(createAdminUser())
+        ->post(route('admin.subjects.questions.import', $subject), [
+            'file' => questionWorkbookWithEmbeddedImage(
+                correctAnswerText: '5',
+                includeOptionE: true,
+                answerKey: 'E',
+            ),
+        ], ['Accept' => 'application/json'])
+        ->assertOk()
+        ->assertJsonPath('imported_count', 1);
+
+    $question = $subject->fresh()->questions[0];
+
+    expect($question['answer_options']['E'])->toBe('5')
+        ->and($question['answer_key'])->toBe('E')
+        ->and($question['key_answers'])->toBe('5');
 });
 
 it('resizes embedded workbook images before uploading them to Supabase', function () {

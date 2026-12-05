@@ -15,8 +15,9 @@
 
         @vite(['resources/css/app.css', 'resources/js/app.js'])
     </head>
+    @php($examInProgress = request()->routeIs('student.exams.show'))
     <body
-        x-data="{ sidebarOpen: false, isLoggingOut: false }"
+        x-data="{ sidebarOpen: false, isLoggingOut: false, examInProgress: @js($examInProgress) }"
         @keydown.escape.window="sidebarOpen = false"
         class="min-h-screen bg-slate-50 font-sans text-slate-900 antialiased"
     >
@@ -31,10 +32,10 @@
 
             <aside
                 id="portal-sidebar"
-                class="fixed inset-y-0 left-0 z-40 flex w-64 -translate-x-full flex-col border-r border-slate-800 bg-slate-950 text-slate-300 transition-transform duration-200 ease-out lg:static lg:translate-x-0"
+                class="fixed inset-y-0 left-0 z-40 flex w-64 -translate-x-full flex-col border-r border-slate-800 bg-slate-950 text-slate-300 transition-transform duration-200 ease-out lg:relative lg:translate-x-0"
                 :class="sidebarOpen ? '!translate-x-0' : ''"
             >
-                <div class="flex h-16 items-center border-b border-white/10 px-5">
+                <div @if ($examInProgress) inert @endif class="flex h-16 items-center border-b border-white/10 px-5">
                     <a href="{{ auth()->user()->role === 'admin' ? route('admin.class-grades.index') : route('student.subjects.index') }}" class="flex items-center gap-3 text-base font-semibold tracking-wide text-white">
                         <span class="flex size-9 items-center justify-center rounded-xl bg-indigo-500 text-white">
                             <i class="fa-solid fa-graduation-cap" aria-hidden="true"></i>
@@ -43,7 +44,7 @@
                     </a>
                 </div>
 
-                <nav aria-label="Main navigation" class="flex-1 space-y-1 px-3 py-5">
+                <nav aria-label="Main navigation" @if ($examInProgress) inert @endif class="flex-1 space-y-1 px-3 py-5">
                     @if (auth()->user()->role === 'admin')
                         <a href="{{ route('admin.class-grades.index') }}" @if (request()->routeIs('admin.class-grades.*')) aria-current="page" @endif class="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition {{ request()->routeIs('admin.class-grades.*') ? 'bg-indigo-500/15 text-white' : 'text-slate-400 hover:bg-white/5 hover:text-white' }}">
                             <i class="fa-solid fa-layer-group w-5 text-center {{ request()->routeIs('admin.class-grades.*') ? 'text-indigo-300' : '' }}" aria-hidden="true"></i>
@@ -94,6 +95,18 @@
                         <p class="mt-1 text-xl font-semibold text-white">{{ number_format(auth()->user()->total_points) }}</p>
                     </div>
                 @endif
+
+                @if ($examInProgress)
+                    <div role="status" aria-live="polite" class="absolute inset-0 z-50 flex items-center justify-center bg-slate-950/75 px-5 text-center backdrop-blur-md">
+                        <div class="w-full max-w-[13rem] rounded-2xl border border-amber-400/20 bg-slate-900/90 p-5 shadow-xl">
+                            <span class="mx-auto flex size-11 items-center justify-center rounded-xl bg-amber-400/10 text-amber-300">
+                                <i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i>
+                            </span>
+                            <p class="mt-4 text-sm font-semibold text-white">Exam in progress</p>
+                            <p class="mt-2 text-xs leading-5 text-slate-300">Navigation is locked while you complete this exam. Submit your answers to finish.</p>
+                        </div>
+                    </div>
+                @endif
             </aside>
 
             <div class="min-w-0 flex-1">
@@ -116,23 +129,33 @@
                                     {{ number_format(auth()->user()->total_points) }} pts
                                 </span>
                             @endif
-                            <a href="{{ route('profile.show') }}" class="inline-flex items-center gap-2 rounded-lg px-2 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-100 hover:text-indigo-700">
-                                <span class="flex size-8 items-center justify-center rounded-full bg-indigo-50 text-indigo-700">
-                                    <i class="fa-solid fa-user text-xs" aria-hidden="true"></i>
-                                </span>
-                                <span class="hidden sm:inline">{{ auth()->user()->name }}</span>
-                            </a>
+                            @if ($examInProgress)
+                                <button type="button" disabled aria-disabled="true" class="inline-flex items-center gap-2 rounded-lg px-2 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-100 hover:text-indigo-700">
+                                    <span class="flex size-8 items-center justify-center rounded-full bg-indigo-50 text-indigo-700">
+                                        <i class="fa-solid fa-user text-xs" aria-hidden="true"></i>
+                                    </span>
+                                    <span class="hidden sm:inline">{{ auth()->user()->name }}</span>
+                                </button>
+                            @else
+                                <a href="{{ route('profile.show') }}" class="inline-flex items-center gap-2 rounded-lg px-2 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-100 hover:text-indigo-700">
+                                    <span class="flex size-8 items-center justify-center rounded-full bg-indigo-50 text-indigo-700">
+                                        <i class="fa-solid fa-user text-xs" aria-hidden="true"></i>
+                                    </span>
+                                    <span class="hidden sm:inline">{{ auth()->user()->name }}</span>
+                                </a>
+                            @endif
                             <form
                                 method="POST"
                                 action="{{ route('logout') }}"
-                                @submit.prevent="isLoggingOut = true; setTimeout(() => $el.submit(), 120)"
+                                @submit.prevent="if (examInProgress) return; isLoggingOut = true; setTimeout(() => $el.submit(), 120)"
                             >
                                 @csrf
                                 <button
                                     type="submit"
-                                    :disabled="isLoggingOut"
+                                    @if ($examInProgress) disabled aria-disabled="true" title="Sign out is unavailable while an exam is in progress." @endif
+                                    :disabled="isLoggingOut || examInProgress"
                                     :class="isLoggingOut ? 'cursor-wait bg-indigo-100 text-indigo-800' : ''"
-                                    class="inline-flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium text-slate-600 transition hover:bg-indigo-50 hover:text-indigo-700 active:scale-95"
+                                    class="inline-flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium text-slate-600 transition hover:bg-indigo-50 hover:text-indigo-700 active:scale-95 disabled:cursor-not-allowed disabled:opacity-50"
                                 >
                                     <i x-show="!isLoggingOut" style="display: none" class="fa-solid fa-arrow-right-from-bracket" aria-hidden="true"></i>
                                     <i x-show="isLoggingOut" style="display: none" class="fa-solid fa-spinner animate-spin" aria-hidden="true"></i>

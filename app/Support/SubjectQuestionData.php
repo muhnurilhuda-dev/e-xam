@@ -21,12 +21,13 @@ class SubjectQuestionData
             'questions.*.question_number' => ['required', 'integer', 'min:1'],
             'questions.*.topic' => ['nullable', 'string', 'max:255'],
             'questions.*.question' => ['required', 'string', 'max:5000'],
-            'questions.*.answer_options' => ['required', 'array:A,B,C,D'],
+            'questions.*.answer_options' => ['required', 'array:A,B,C,D,E'],
             'questions.*.answer_options.A' => ['required', 'string', 'max:1000'],
             'questions.*.answer_options.B' => ['required', 'string', 'max:1000'],
             'questions.*.answer_options.C' => ['required', 'string', 'max:1000'],
             'questions.*.answer_options.D' => ['required', 'string', 'max:1000'],
-            'questions.*.answer_key' => ['required', Rule::in(['A', 'B', 'C', 'D'])],
+            'questions.*.answer_options.E' => ['sometimes', 'required', 'string', 'max:1000'],
+            'questions.*.answer_key' => ['required', Rule::in(['A', 'B', 'C', 'D', 'E'])],
             'questions.*.key_answers' => ['required', 'string', 'max:1000'],
             'questions.*.short_explanation' => ['nullable', 'string', 'max:5000'],
             'questions.*.notes' => ['nullable', 'string', 'max:5000'],
@@ -56,12 +57,12 @@ class SubjectQuestionData
 
                 $answers = $question['answer_options'] ?? null;
                 $answerTexts = is_array($answers) ? array_values($answers) : [];
-                $hasFourTextAnswers = count($answerTexts) === 4
-                    && count(array_filter($answerTexts, 'is_string')) === 4;
+                $hasValidAnswerTexts = in_array(count($answerTexts), [4, 5], true)
+                    && count(array_filter($answerTexts, 'is_string')) === count($answerTexts);
 
                 if (
-                    $hasFourTextAnswers
-                    && count(array_unique($answerTexts, SORT_STRING)) !== 4
+                    $hasValidAnswerTexts
+                    && count(array_unique($answerTexts, SORT_STRING)) !== count($answerTexts)
                     && ! $validator->errors()->has("questions.$index.answer_options")
                 ) {
                     $validator->errors()->add(
@@ -74,8 +75,8 @@ class SubjectQuestionData
                 $keyAnswer = $question['key_answers'] ?? null;
 
                 if (
-                    $hasFourTextAnswers
-                    && count(array_unique($answerTexts, SORT_STRING)) === 4
+                    $hasValidAnswerTexts
+                    && count(array_unique($answerTexts, SORT_STRING)) === count($answerTexts)
                     && is_string($answerKey)
                     && is_string($keyAnswer)
                     && ! $validator->errors()->has("questions.$index.answer_options")
@@ -118,17 +119,23 @@ class SubjectQuestionData
                     ? $existingQuestion['image_path']
                     : null;
 
+                $answerOptions = [
+                    'A' => $question['answer_options']['A'],
+                    'B' => $question['answer_options']['B'],
+                    'C' => $question['answer_options']['C'],
+                    'D' => $question['answer_options']['D'],
+                ];
+
+                if (array_key_exists('E', $question['answer_options'])) {
+                    $answerOptions['E'] = $question['answer_options']['E'];
+                }
+
                 return [
                     'question_id' => $questionId,
                     'question_number' => (int) $question['question_number'],
                     'topic' => blank($question['topic'] ?? null) ? null : $question['topic'],
                     'question' => $question['question'],
-                    'answer_options' => [
-                        'A' => $question['answer_options']['A'],
-                        'B' => $question['answer_options']['B'],
-                        'C' => $question['answer_options']['C'],
-                        'D' => $question['answer_options']['D'],
-                    ],
+                    'answer_options' => $answerOptions,
                     'answer_key' => $question['answer_key'],
                     'key_answers' => $question['key_answers'],
                     'short_explanation' => blank($question['short_explanation'] ?? null)

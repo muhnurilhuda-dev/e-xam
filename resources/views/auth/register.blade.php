@@ -9,7 +9,13 @@
         <p class="mt-2 text-sm leading-6 text-slate-500">Set up your space and get ready for your next exam.</p>
     </div>
 
-    <form x-data="{ showPassword: false, showConfirmation: false }" method="POST" action="{{ route('register.store') }}" class="space-y-5">
+    <form
+        x-data="{ showPassword: false, showConfirmation: false, isSubmitting: false }"
+        @submit.prevent="if (!isSubmitting) { isSubmitting = true; setTimeout(() => $el.submit(), 120); }"
+        method="POST"
+        action="{{ route('register.store') }}"
+        class="space-y-5"
+    >
         @csrf
 
         <div>
@@ -105,9 +111,15 @@
             </div>
         </div>
 
-        <button type="submit" class="flex w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-3.5 text-sm font-semibold text-white shadow-lg shadow-indigo-600/20 transition hover:bg-indigo-700 focus:outline-none focus:ring-4 focus:ring-indigo-500/20">
-            Create account
-            <i class="fa-solid fa-arrow-right text-xs" aria-hidden="true"></i>
+        <button
+            type="submit"
+            :disabled="isSubmitting"
+            :aria-busy="isSubmitting"
+            class="flex w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-3.5 text-sm font-semibold text-white shadow-lg shadow-indigo-600/20 transition hover:bg-indigo-700 focus:outline-none focus:ring-4 focus:ring-indigo-500/20 disabled:cursor-wait disabled:opacity-70"
+        >
+            <i x-show="isSubmitting" style="display: none" class="fa-solid fa-spinner animate-spin" aria-hidden="true"></i>
+            <span x-text="isSubmitting ? 'Creating account…' : 'Create account'">Create account</span>
+            <i x-show="!isSubmitting" class="fa-solid fa-arrow-right text-xs" aria-hidden="true"></i>
         </button>
     </form>
 

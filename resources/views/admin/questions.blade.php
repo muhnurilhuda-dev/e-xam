@@ -206,8 +206,9 @@
                                     id="import-questions"
                                     class="inline-flex shrink-0 items-center justify-center gap-2 rounded-lg bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-slate-700 disabled:cursor-wait disabled:opacity-60"
                                 >
-                                    <i class="fa-solid fa-file-import" aria-hidden="true"></i>
-                                    Import
+                                    <i data-import-idle-icon class="fa-solid fa-file-import" aria-hidden="true"></i>
+                                    <i data-import-spinner class="fa-solid fa-spinner animate-spin hidden" aria-hidden="true"></i>
+                                    <span data-import-button-label>Import</span>
                                 </button>
                             </form>
                         </div>
@@ -363,7 +364,7 @@
             const questionsImportUrl = @json(route('admin.subjects.questions.import', $subject));
             const imageBaseUrl = @json($imageBaseUrl);
             const questions = @json(array_values($subject->questions ?? []));
-            const letters = ['A', 'B', 'C', 'D'];
+            const letters = ['A', 'B', 'C', 'D', 'E'];
 
             function escapeHtml(value) {
                 return String(value ?? '').replace(/[&<>"']/g, (character) => ({
@@ -387,18 +388,23 @@
                 const answerKey = question.answer_key ?? letters.find(
                     (letter) => answerOptions[letter] === question.key_answers,
                 ) ?? 'A';
+                const draftAnswerOptions = {
+                    A: answerOptions.A ?? '',
+                    B: answerOptions.B ?? '',
+                    C: answerOptions.C ?? '',
+                    D: answerOptions.D ?? '',
+                };
+
+                if (typeof answerOptions.E === 'string') {
+                    draftAnswerOptions.E = answerOptions.E;
+                }
 
                 return {
                     question_id: question.question_id ?? null,
                     question_number: question.question_number ?? index + 1,
                     topic: question.topic ?? '',
                     question: question.question ?? '',
-                    answer_options: {
-                        A: answerOptions.A ?? '',
-                        B: answerOptions.B ?? '',
-                        C: answerOptions.C ?? '',
-                        D: answerOptions.D ?? '',
-                    },
+                    answer_options: draftAnswerOptions,
                     answer_key: answerKey,
                     key_answers: question.key_answers ?? answerOptions[answerKey] ?? '',
                     short_explanation: question.short_explanation ?? '',
@@ -423,13 +429,13 @@
 
             function questionDialogHtml(question) {
                 const answerFields = letters.map((letter) => field(
-                    `Opsi ${letter}`,
+                    letter === 'E' ? 'Opsi E (optional)' : `Opsi ${letter}`,
                     `swal-option-${letter}`,
                     question.answer_options[letter],
                     `maxlength="1000"`,
                 )).join('');
                 const answerKeyOptions = letters.map((letter) => `
-                    <option value="${letter}" ${question.answer_key === letter ? 'selected' : ''}>${letter}</option>
+                    <option value="${letter}" ${letter === 'E' && !question.answer_options.E ? 'disabled' : ''} ${question.answer_key === letter ? 'selected' : ''}>${letter}</option>
                 `).join('');
 
                 return `
@@ -502,14 +508,18 @@
                 `;
             }
 
-            async function showRequestError(response) {
+            async function requestErrorMessage(response) {
                 const result = await response.json();
                 const validationErrors = Object.values(result.errors ?? {}).flat();
 
+                return validationErrors.join(' ') || result.message || 'The request could not be completed.';
+            }
+
+            async function showRequestError(response) {
                 await window.Swal.fire({
                     icon: 'error',
                     title: 'Unable to save questions',
-                    text: validationErrors.join(' ') || result.message || 'The request could not be completed.',
+                    text: await requestErrorMessage(response),
                 });
             }
 
@@ -540,34 +550,18 @@
                         body: formData,
                     });
                 } catch {
-                    await window.Swal.fire({
-                        icon: 'error',
-                        title: 'Connection error',
-                        text: 'The server could not be reached. Please try again.',
-                    });
+                    window.Swal.showValidationMessage('The server could not be reached. Please try again.');
 
                     return false;
                 }
 
                 if (!response.ok) {
-                    await showRequestError(response);
+                    window.Swal.showValidationMessage(await requestErrorMessage(response));
 
                     return false;
                 }
 
-                const result = await response.json();
-
-                await window.Swal.fire({
-                    icon: 'success',
-                    title: 'Saved',
-                    text: result.message,
-                    timer: 1200,
-                    showConfirmButton: false,
-                });
-
-                window.location.reload();
-
-                return true;
+                return response.json();
             }
 
             async function editQuestion(index = null) {
@@ -579,6 +573,9 @@
                     html: questionDialogHtml(question),
                     focusConfirm: false,
                     showCancelButton: true,
+                    showLoaderOnConfirm: true,
+                    allowOutsideClick: () => !window.Swal.isLoading(),
+                    allowEscapeKey: () => !window.Swal.isLoading(),
                     confirmButtonText: isEditing ? 'Save question' : 'Add question',
                     cancelButtonText: 'Cancel',
                     buttonsStyling: false,
@@ -612,6 +609,19 @@
                         answerKey.addEventListener('change', () => {
                             correctAnswer.value = document.getElementById(`swal-option-${answerKey.value}`).value;
                         });
+                        const optionE = document.getElementById('swal-option-E');
+                        const optionEKey = answerKey.querySelector('option[value="E"]');
+                        const updateOptionEKeyAvailability = () => {
+                            optionEKey.disabled = optionE.value.trim() === '';
+
+                            if (optionEKey.disabled && answerKey.value === 'E') {
+                                answerKey.value = 'A';
+                                correctAnswer.value = document.getElementById('swal-option-A').value;
+                            }
+                        };
+
+                        optionE.addEventListener('input', updateOptionEKeyAvailability);
+                        updateOptionEKeyAvailability();
 
                         letters.forEach((letter) => {
                             document.getElementById(`swal-option-${letter}`).addEventListener('input', (event) => {
@@ -645,23 +655,37 @@
                             }
                         });
                     },
-                    preConfirm: () => ({
-                        question: {
+                    preConfirm: () => window.withModalButtonLoading('Saving…', () => {
+                        const nextQuestions = [...questions];
+                        const questionData = {
                             question_id: question.question_id,
                             question_number: Number(document.getElementById('swal-question-number').value),
                             topic: document.getElementById('swal-topic').value.trim() || null,
                             question: document.getElementById('swal-question').value.trim(),
-                            answer_options: Object.fromEntries(letters.map((letter) => [
-                                letter,
-                                document.getElementById(`swal-option-${letter}`).value.trim(),
-                            ])),
+                            answer_options: letters.reduce((options, letter) => {
+                                const value = document.getElementById(`swal-option-${letter}`).value.trim();
+
+                                if (letter !== 'E' || value !== '') {
+                                    options[letter] = value;
+                                }
+
+                                return options;
+                            }, {}),
                             answer_key: document.getElementById('swal-answer-key').value,
                             key_answers: document.getElementById('swal-key-answers').value.trim(),
                             short_explanation: document.getElementById('swal-explanation').value.trim() || null,
                             notes: document.getElementById('swal-notes').value.trim() || null,
                             remove_image: document.getElementById('swal-remove-image').checked,
-                        },
-                        imageFile: document.getElementById('swal-image').files[0] ?? null,
+                            _imageFile: document.getElementById('swal-image').files[0] ?? null,
+                        };
+
+                        if (isEditing) {
+                            nextQuestions[index] = questionData;
+                        } else {
+                            nextQuestions.push(questionData);
+                        }
+
+                        return saveQuestions(nextQuestions);
                     }),
                 });
 
@@ -669,19 +693,15 @@
                     return;
                 }
 
-                const nextQuestions = [...questions];
-                const questionData = {
-                    ...result.value.question,
-                    _imageFile: result.value.imageFile,
-                };
+                await window.Swal.fire({
+                    icon: 'success',
+                    title: 'Saved',
+                    text: result.value.message,
+                    timer: 1200,
+                    showConfirmButton: false,
+                });
 
-                if (isEditing) {
-                    nextQuestions[index] = questionData;
-                } else {
-                    nextQuestions.push(questionData);
-                }
-
-                await saveQuestions(nextQuestions);
+                window.location.reload();
             }
 
             function showImportErrors(rowErrors) {
@@ -756,6 +776,19 @@
                 container.querySelector('#import-progress-status').textContent = status;
             }
 
+            function setImportButtonLoading(button, loading) {
+                button.disabled = loading;
+                button.querySelector('[data-import-idle-icon]').classList.toggle('hidden', loading);
+                button.querySelector('[data-import-spinner]').classList.toggle('hidden', !loading);
+                button.querySelector('[data-import-button-label]').textContent = loading ? 'Importing…' : 'Import';
+
+                if (loading) {
+                    button.setAttribute('aria-busy', 'true');
+                } else {
+                    button.removeAttribute('aria-busy');
+                }
+            }
+
             async function completeImportResponse(xhr, container, submit) {
                 let result = null;
 
@@ -767,7 +800,7 @@
 
                 if (!result) {
                     window.Swal.close();
-                    submit.disabled = false;
+                    setImportButtonLoading(submit, false);
                     await window.Swal.fire({
                         icon: 'error',
                         title: 'Unable to read server response',
@@ -816,7 +849,7 @@
                 setImportProgress(container, 100, 'Import stopped', 'Import stopped');
                 await new Promise((resolve) => setTimeout(resolve, 650));
                 window.Swal.close();
-                submit.disabled = false;
+                setImportButtonLoading(submit, false);
 
                 if (Array.isArray(result.row_errors)) {
                     await showImportErrors(result.row_errors);
@@ -841,6 +874,9 @@
                         title: 'Delete question?',
                         text: questions[index]?.question ?? '',
                         showCancelButton: true,
+                        showLoaderOnConfirm: true,
+                        allowOutsideClick: () => !window.Swal.isLoading(),
+                        allowEscapeKey: () => !window.Swal.isLoading(),
                         confirmButtonText: 'Delete',
                         cancelButtonText: 'Cancel',
                         buttonsStyling: false,
@@ -849,13 +885,27 @@
                             confirmButton: 'rounded-lg bg-rose-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-rose-700',
                             cancelButton: 'ml-2 rounded-lg bg-slate-100 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-200',
                         },
+                        preConfirm: () => window.withModalButtonLoading('Deleting…', () => {
+                            const nextQuestions = [...questions];
+                            nextQuestions.splice(index, 1);
+
+                            return saveQuestions(nextQuestions);
+                        }),
                     });
 
-                    if (confirmation.isConfirmed) {
-                        const nextQuestions = [...questions];
-                        nextQuestions.splice(index, 1);
-                        await saveQuestions(nextQuestions);
+                    if (!confirmation.isConfirmed) {
+                        return;
                     }
+
+                    await window.Swal.fire({
+                        icon: 'success',
+                        title: 'Deleted',
+                        text: confirmation.value.message,
+                        timer: 1200,
+                        showConfirmButton: false,
+                    });
+
+                    window.location.reload();
                 });
             });
 
@@ -866,7 +916,7 @@
                 const submit = document.getElementById('import-questions');
                 const formData = new FormData(form);
                 const file = document.getElementById('question-import-file').files[0];
-                submit.disabled = true;
+                setImportButtonLoading(submit, true);
 
                 window.Swal.fire({
                     title: 'Importing questions',
@@ -962,7 +1012,7 @@
 
                         request.addEventListener('error', () => {
                             window.Swal.close();
-                            submit.disabled = false;
+                            setImportButtonLoading(submit, false);
                             window.Swal.fire({
                                 icon: 'error',
                                 title: 'Import connection failed',

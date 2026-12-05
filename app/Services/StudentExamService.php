@@ -33,7 +33,8 @@ class StudentExamService
                 && is_string($question['question'] ?? null)
                 && is_array($question['answer_options'] ?? null)
                 && is_string($question['answer_key'] ?? null)
-                && in_array($question['answer_key'], ['A', 'B', 'C', 'D'], true)
+                && in_array($question['answer_key'], ['A', 'B', 'C', 'D', 'E'], true)
+                && array_key_exists($question['answer_key'], $question['answer_options'])
                 && ! in_array($question['question_id'], $recentQuestionIds, true))
             ->unique('question_id')
             ->values()
@@ -120,10 +121,11 @@ class StudentExamService
 
     /**
      * @param  array<string, string>  $answers
+     * @param  array<int, string>  $evidencePaths
      */
-    public function submit(User $user, ExamAttempt $attempt, array $answers): ExamAttempt
+    public function submit(User $user, ExamAttempt $attempt, array $answers, array $evidencePaths): ExamAttempt
     {
-        return DB::transaction(function () use ($user, $attempt, $answers): ExamAttempt {
+        return DB::transaction(function () use ($user, $attempt, $answers, $evidencePaths): ExamAttempt {
             $lockedAttempt = ExamAttempt::query()
                 ->where('user_id', $user->id)
                 ->lockForUpdate()
@@ -147,6 +149,12 @@ class StudentExamService
                 ]);
             }
 
+            if (count($evidencePaths) < 1 || count($evidencePaths) > 5) {
+                throw ValidationException::withMessages([
+                    'evidence' => 'Upload between one and five evidence images.',
+                ]);
+            }
+
             $correctCount = collect($lockedAttempt->questions)
                 ->filter(fn (array $question): bool => $answers[$question['question_id']] === $question['answer_key'])
                 ->count();
@@ -158,6 +166,7 @@ class StudentExamService
 
             $lockedAttempt->update([
                 'answers' => $answers,
+                'evidence' => $evidencePaths,
                 'submitted_at' => $submittedAt,
                 'elapsed_seconds' => $elapsedSeconds,
                 'correct_count' => $correctCount,

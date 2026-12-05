@@ -14,7 +14,7 @@ use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
 
 class QuestionSpreadsheetImporter
 {
-    private const HEADERS = [
+    private const HEADERS_WITHOUT_OPTION_E = [
         'No',
         'Topik Materi',
         'Pertanyaan / Soal',
@@ -23,6 +23,22 @@ class QuestionSpreadsheetImporter
         'Opsi B',
         'Opsi C',
         'Opsi D',
+        'Kunci',
+        'Teks Jawaban Benar',
+        'Pembahasan Singkat',
+        'Catatan',
+    ];
+
+    private const HEADERS_WITH_OPTION_E = [
+        'No',
+        'Topik Materi',
+        'Pertanyaan / Soal',
+        'Gambar',
+        'Opsi A',
+        'Opsi B',
+        'Opsi C',
+        'Opsi D',
+        'Opsi E',
         'Kunci',
         'Teks Jawaban Benar',
         'Pembahasan Singkat',
@@ -68,14 +84,16 @@ class QuestionSpreadsheetImporter
             array_shift($headers);
         }
 
-        if ($headers !== self::HEADERS) {
+        $hasOptionE = $headers === self::HEADERS_WITH_OPTION_E;
+
+        if (! $hasOptionE && $headers !== self::HEADERS_WITHOUT_OPTION_E) {
             return $this->failed(
                 1,
                 'The header row does not match the required question template. Keep the provided column names and order.',
             );
         }
 
-        $imageColumn = array_search('Gambar', self::HEADERS, true) + 1 + (int) $hasIndexColumn;
+        $imageColumn = array_search('Gambar', $headers, true) + 1 + (int) $hasIndexColumn;
         $rowErrors = [];
         $imagesByRow = $this->readImages($worksheet, $imageColumn, $rowErrors);
         $questions = [];
@@ -88,7 +106,7 @@ class QuestionSpreadsheetImporter
                 array_shift($row);
             }
 
-            $row = array_pad(array_slice($row, 0, count(self::HEADERS)), count(self::HEADERS), '');
+            $row = array_pad(array_slice($row, 0, count($headers)), count($headers), '');
             $excelRow = $rowIndex + 1;
             $imageCell = $row[3];
             $questionCells = $row;
@@ -107,21 +125,28 @@ class QuestionSpreadsheetImporter
             }
 
             $questionIndex = count($questions);
+            $answerKeyIndex = $hasOptionE ? 9 : 8;
+            $answerOptions = [
+                'A' => $row[4],
+                'B' => $row[5],
+                'C' => $row[6],
+                'D' => $row[7],
+            ];
+
+            if ($hasOptionE && $row[8] !== '') {
+                $answerOptions['E'] = $row[8];
+            }
+
             $questions[] = [
                 'question_id' => null,
                 'question_number' => $row[0],
                 'topic' => $row[1],
                 'question' => $row[2],
-                'answer_options' => [
-                    'A' => $row[4],
-                    'B' => $row[5],
-                    'C' => $row[6],
-                    'D' => $row[7],
-                ],
-                'answer_key' => strtoupper($row[8]),
-                'key_answers' => $row[9],
-                'short_explanation' => $row[10],
-                'notes' => $row[11],
+                'answer_options' => $answerOptions,
+                'answer_key' => strtoupper($row[$answerKeyIndex]),
+                'key_answers' => $row[$answerKeyIndex + 1],
+                'short_explanation' => $row[$answerKeyIndex + 2],
+                'notes' => $row[$answerKeyIndex + 3],
             ];
             $sourceRows[$questionIndex] = $excelRow;
         }

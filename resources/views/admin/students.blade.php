@@ -128,7 +128,13 @@
                                             <td class="px-6 py-4 font-medium text-slate-900">{{ $student->name }}</td>
                                             <td class="px-6 py-4 text-slate-600">{{ $student->email }}</td>
                                             <td colspan="2" class="px-6 py-3">
-                                                <form method="POST" action="{{ route('admin.students.update', $student) }}" class="flex flex-wrap items-center justify-end gap-2">
+                                                <form
+                                                    x-data="{ isSaving: false }"
+                                                    @submit.prevent="if (!isSaving) { isSaving = true; setTimeout(() => $el.submit(), 120); }"
+                                                    method="POST"
+                                                    action="{{ route('admin.students.update', $student) }}"
+                                                    class="flex flex-wrap items-center justify-end gap-2"
+                                                >
                                                     @csrf
                                                     @method('PUT')
                                                     <label class="sr-only" for="class-grade-{{ $student->id }}">Class grade for {{ $student->name }}</label>
@@ -146,9 +152,12 @@
                                                     </select>
                                                     <button
                                                         type="submit"
-                                                        class="rounded-lg bg-indigo-600 px-3 py-2 text-xs font-semibold text-white transition hover:bg-indigo-700 focus:outline-none focus:ring-4 focus:ring-indigo-500/20"
+                                                        :disabled="isSaving"
+                                                        :aria-busy="isSaving"
+                                                        class="inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-3 py-2 text-xs font-semibold text-white transition hover:bg-indigo-700 focus:outline-none focus:ring-4 focus:ring-indigo-500/20 disabled:cursor-wait disabled:opacity-70"
                                                     >
-                                                        Save
+                                                        <i x-show="isSaving" style="display: none" class="fa-solid fa-spinner animate-spin" aria-hidden="true"></i>
+                                                        <span x-text="isSaving ? 'Saving…' : 'Save'">Save</span>
                                                     </button>
                                                 </form>
                                             </td>

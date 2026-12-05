@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\ExamAttempt;
+use App\Services\ExamEvidenceStorage;
 use App\Services\QuestionImageStorage;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -26,6 +27,7 @@ class ExamHistoryController extends Controller
         Request $request,
         ExamAttempt $examAttempt,
         QuestionImageStorage $imageStorage,
+        ExamEvidenceStorage $evidenceStorage,
     ): View {
         $student = $request->user();
         abort_if($student->role === 'admin', 403);
@@ -36,6 +38,7 @@ class ExamHistoryController extends Controller
             route('student.history.index'),
             false,
             $imageStorage,
+            $evidenceStorage,
         );
     }
 
@@ -49,13 +52,17 @@ class ExamHistoryController extends Controller
         ]);
     }
 
-    public function adminShow(ExamAttempt $examAttempt, QuestionImageStorage $imageStorage): View
-    {
+    public function adminShow(
+        ExamAttempt $examAttempt,
+        QuestionImageStorage $imageStorage,
+        ExamEvidenceStorage $evidenceStorage,
+    ): View {
         return $this->showDetails(
             $examAttempt,
             route('admin.exam-history.index'),
             true,
             $imageStorage,
+            $evidenceStorage,
         );
     }
 
@@ -64,6 +71,7 @@ class ExamHistoryController extends Controller
         string $historyUrl,
         bool $showStudent,
         QuestionImageStorage $imageStorage,
+        ExamEvidenceStorage $evidenceStorage,
     ): View {
         abort_if($attempt->submitted_at === null, 404);
 
@@ -120,10 +128,15 @@ class ExamHistoryController extends Controller
                     'notes' => is_string($notes) ? $notes : null,
                 ];
             });
+        $evidenceImages = collect($attempt->evidence ?? [])
+            ->filter(fn (mixed $path): bool => is_string($path))
+            ->map(fn (string $path): string => $evidenceStorage->publicUrl($path))
+            ->all();
 
         return view('exam-history.show', [
             'attempt' => $attempt,
             'reviewQuestions' => $reviewQuestions,
+            'evidenceImages' => $evidenceImages,
             'historyUrl' => $historyUrl,
             'showStudent' => $showStudent,
         ]);

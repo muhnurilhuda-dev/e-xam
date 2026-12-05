@@ -61,6 +61,42 @@
             </div>
         </section>
 
+        @if (count($evidenceImages) > 0)
+            <section class="mb-5 rounded-2xl border border-indigo-100 bg-white p-5 shadow-sm sm:p-6">
+                <div class="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                        <h2 class="text-base font-semibold text-slate-950">Submitted evidence</h2>
+                        <p class="mt-1 text-sm text-slate-500">Images attached to this exam submission.</p>
+                    </div>
+                    <span class="rounded-full bg-indigo-50 px-3 py-1.5 text-xs font-semibold text-indigo-700">
+                        {{ count($evidenceImages) }} {{ count($evidenceImages) === 1 ? 'image' : 'images' }}
+                    </span>
+                </div>
+
+                <div class="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+                    @foreach ($evidenceImages as $index => $imageUrl)
+                        <a
+                            href="{{ $imageUrl }}"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            aria-label="Open evidence image {{ $index + 1 }}"
+                            class="group overflow-hidden rounded-xl border border-slate-200 bg-slate-50 transition hover:border-indigo-300 hover:shadow-md focus:outline-none focus:ring-4 focus:ring-indigo-500/20"
+                        >
+                            <img
+                                src="{{ $imageUrl }}"
+                                alt="Evidence image {{ $index + 1 }}"
+                                class="aspect-square w-full object-contain p-2"
+                            >
+                            <span class="flex items-center justify-between gap-2 border-t border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-600 group-hover:text-indigo-700">
+                                Evidence {{ $index + 1 }}
+                                <i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i>
+                            </span>
+                        </a>
+                    @endforeach
+                </div>
+            </section>
+        @endif
+
         <div class="grid items-start gap-5 lg:grid-cols-[17rem_minmax(0,1fr)]">
             <aside class="space-y-4 lg:sticky lg:top-24">
                 <section class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">

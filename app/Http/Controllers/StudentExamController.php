@@ -5,6 +5,8 @@ namespace App\Http\Controllers;
 use App\Models\ExamAttempt;
 use App\Models\Subject;
 use App\Models\User;
+use App\Services\ExamEvidenceStorage;
+use App\Services\QuestionImageStorage;
 use App\Services\StudentExamService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -100,6 +102,7 @@ class StudentExamController extends Controller
         Request $request,
         ExamAttempt $examAttempt,
         StudentExamService $examService,
+        ExamEvidenceStorage $evidenceStorage,
     ): RedirectResponse {
         $student = $request->user();
         $this->authorizeAttempt($student, $examAttempt);
@@ -110,10 +113,34 @@ class StudentExamController extends Controller
 
         $validated = $request->validate([
             'answers' => ['required', 'array', 'size:5'],
-            'answers.*' => ['required', 'string', Rule::in(['A', 'B', 'C', 'D'])],
+            'answers.*' => ['required', 'string', Rule::in(['A', 'B', 'C', 'D', 'E'])],
+            'evidence' => ['required', 'array', 'min:1', 'max:5'],
+            'evidence.*' => ['required', 'file', 'image', 'mimes:jpg,jpeg,png,gif,webp', 'max:5120'],
+        ], [
+            'evidence.required' => 'Upload at least one evidence image before submitting your exam.',
+            'evidence.min' => 'Upload at least one evidence image before submitting your exam.',
+            'evidence.max' => 'You can upload up to five evidence images.',
+            'evidence.*.image' => 'Evidence files must be valid images.',
+            'evidence.*.mimes' => 'Evidence images must be JPG, PNG, GIF, or WebP files.',
+            'evidence.*.max' => 'Each evidence image must be no larger than 5 MB.',
         ]);
 
-        $submittedAttempt = $examService->submit($student, $examAttempt, $validated['answers']);
+        $evidencePaths = $evidenceStorage->storeMany($validated['evidence'], (int) $examAttempt->id);
+        $evidenceWasAttached = false;
+
+        try {
+            $submittedAttempt = $examService->submit(
+                $student,
+                $examAttempt,
+                $validated['answers'],
+                $evidencePaths,
+            );
+            $evidenceWasAttached = array_diff($evidencePaths, $submittedAttempt->evidence ?? []) === [];
+        } finally {
+            if (! $evidenceWasAttached) {
+                $evidenceStorage->deleteMany($evidencePaths);
+            }
+        }
 
         return redirect()->route('student.exams.result', $submittedAttempt);
     }

@@ -14,6 +14,7 @@ class ExamAttempt extends Model
         'subject_id',
         'subject_name',
         'questions',
+        'evidence',
         'answers',
         'started_at',
         'submitted_at',
@@ -26,6 +27,7 @@ class ExamAttempt extends Model
     {
         return [
             'questions' => 'array',
+            'evidence' => 'array',
             'answers' => 'array',
             'started_at' => 'datetime',
             'submitted_at' => 'datetime',
