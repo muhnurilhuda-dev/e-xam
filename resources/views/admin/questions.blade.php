@@ -207,7 +207,7 @@
                                     class="inline-flex shrink-0 items-center justify-center gap-2 rounded-lg bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-slate-700 disabled:cursor-wait disabled:opacity-60"
                                 >
                                     <i data-import-idle-icon class="fa-solid fa-file-import" aria-hidden="true"></i>
-                                    <i data-import-spinner class="fa-solid fa-spinner animate-spin hidden" aria-hidden="true"></i>
+                                    <i data-import-spinner class="fa-solid fa-spinner animate-spin" style="display: none" aria-hidden="true"></i>
                                     <span data-import-button-label>Import</span>
                                 </button>
                             </form>
@@ -778,8 +778,8 @@
 
             function setImportButtonLoading(button, loading) {
                 button.disabled = loading;
-                button.querySelector('[data-import-idle-icon]').classList.toggle('hidden', loading);
-                button.querySelector('[data-import-spinner]').classList.toggle('hidden', !loading);
+                button.querySelector('[data-import-idle-icon]').style.display = loading ? 'none' : '';
+                button.querySelector('[data-import-spinner]').style.display = loading ? '' : 'none';
                 button.querySelector('[data-import-button-label]').textContent = loading ? 'Importing…' : 'Import';
 
                 if (loading) {
