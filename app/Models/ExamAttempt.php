@@ -17,6 +17,7 @@ class ExamAttempt extends Model
         'evidence',
         'answers',
         'started_at',
+        'timer_started_at',
         'submitted_at',
         'elapsed_seconds',
         'correct_count',
@@ -30,6 +31,7 @@ class ExamAttempt extends Model
             'evidence' => 'array',
             'answers' => 'array',
             'started_at' => 'datetime',
+            'timer_started_at' => 'datetime',
             'submitted_at' => 'datetime',
         ];
     }

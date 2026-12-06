@@ -114,6 +114,7 @@ function questionWorkbookWithEmbeddedImage(
     ?string $imageContents = null,
     bool $includeOptionE = false,
     string $answerKey = 'B',
+    string $imageHeader = 'Gambar',
 ): UploadedFile {
     $imagePath = tempnam(sys_get_temp_dir(), 'question-image-');
     $workbookPath = tempnam(sys_get_temp_dir(), 'question-workbook-');
@@ -132,7 +133,7 @@ function questionWorkbookWithEmbeddedImage(
             'No',
             'Topik Materi',
             'Pertanyaan / Soal',
-            'Gambar',
+            $imageHeader,
             'Opsi A',
             'Opsi B',
             'Opsi C',
@@ -414,6 +415,34 @@ it('imports an embedded image from the Gambar column', function () {
     expect($savedImage[0])->toBe(1)
         ->and($savedImage[1])->toBe(1)
         ->and($savedImage['mime'])->toBe('image/png');
+});
+
+it('imports a workbook without Option E using the illustration image header', function () {
+    Storage::fake('supabase');
+    $classGrade = ClassGrade::create([
+        'class_name' => 'Grade Six',
+        'class_number' => 6,
+        'school_category' => 'Elementary',
+    ]);
+    $subject = Subject::create([
+        'subject_name' => 'Mathematics',
+        'class_grade_id' => $classGrade->id,
+        'questions' => [],
+    ]);
+
+    $this->actingAs(createAdminUser())
+        ->post(route('admin.subjects.questions.import', $subject), [
+            'file' => questionWorkbookWithEmbeddedImage(imageHeader: 'Gambar / Ilustrasi'),
+        ], ['Accept' => 'application/json'])
+        ->assertOk()
+        ->assertJsonPath('imported_count', 1);
+
+    $question = $subject->fresh()->questions[0];
+
+    expect(array_keys($question['answer_options']))->toBe(['A', 'B', 'C', 'D'])
+        ->and($question['answer_key'])->toBe('B')
+        ->and($question['key_answers'])->toBe('2');
+    Storage::disk('supabase')->assertExists($question['image_path']);
 });
 
 it('imports Option E from the extended spreadsheet template', function () {

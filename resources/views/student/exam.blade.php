@@ -5,10 +5,16 @@
 @section('content')
     <div
         x-data="{
-            startedAt: Date.parse(@js($attempt->started_at->toIso8601String())),
+            startedAt: Date.parse(@js($attempt->timer_started_at->toIso8601String())),
             questionIds: @js(array_column($questions, 'question_id')),
-            answers: @js(old('answers', [])),
+            answers: @js(old('answers', $answers)),
+            answerSaveUrl: @js(route('student.exams.answers.save', $attempt)),
+            csrfToken: @js(csrf_token()),
             evidenceFiles: [],
+            pendingDraftAnswers: {},
+            draftSaveRunning: false,
+            draftSaveStatus: 'saved',
+            draftSaveMessage: '',
             imagePreview: null,
             imagePreviewTrigger: null,
             imagePreviewTitle: 'Evidence preview',
@@ -41,6 +47,65 @@
             },
             get answeredCount() {
                 return this.questionIds.filter((questionId) => Boolean(this.answers[questionId])).length;
+            },
+            get draftSaveLabel() {
+                if (this.draftSaveStatus === 'saving') return 'Saving answers…';
+                if (this.draftSaveStatus === 'failed') return this.draftSaveMessage;
+                return this.answeredCount > 0 ? 'Answers saved' : 'Answers save automatically';
+            },
+            saveDraftAnswer(questionId, answer) {
+                this.answers[questionId] = answer;
+                this.pendingDraftAnswers[questionId] = answer;
+                this.draftSaveStatus = 'saving';
+                this.draftSaveMessage = '';
+                this.processDraftAnswers();
+            },
+            async retryDraftAnswers() {
+                if (this.draftSaveRunning) return;
+
+                this.draftSaveStatus = 'saving';
+                this.draftSaveMessage = '';
+                await this.processDraftAnswers();
+            },
+            async processDraftAnswers() {
+                if (this.draftSaveRunning) return;
+
+                this.draftSaveRunning = true;
+
+                try {
+                    while (Object.keys(this.pendingDraftAnswers).length > 0) {
+                        const [questionId, answer] = Object.entries(this.pendingDraftAnswers)[0];
+
+                        try {
+                            const response = await fetch(this.answerSaveUrl, {
+                                method: 'PUT',
+                                headers: {
+                                    'Accept': 'application/json',
+                                    'Content-Type': 'application/json',
+                                    'X-CSRF-TOKEN': this.csrfToken,
+                                },
+                                body: JSON.stringify({ question_id: questionId, answer }),
+                                keepalive: true,
+                            });
+
+                            if (!response.ok) throw new Error('The answer could not be saved.');
+
+                            if (this.pendingDraftAnswers[questionId] === answer) {
+                                delete this.pendingDraftAnswers[questionId];
+                            }
+                        } catch {
+                            this.draftSaveStatus = 'failed';
+                            this.draftSaveMessage = 'Autosave failed. Check your connection and retry.';
+
+                            return;
+                        }
+                    }
+
+                    this.draftSaveStatus = 'saved';
+                    this.draftSaveMessage = '';
+                } finally {
+                    this.draftSaveRunning = false;
+                }
             },
             evidenceFileKey(file) {
                 return `${file.name}:${file.size}:${file.lastModified}`;
@@ -305,6 +370,30 @@
                 <i class="fa-solid fa-list-check" aria-hidden="true"></i>
                 {{ count($questions) }} questions · one at a time
             </span>
+            <div
+                role="status"
+                aria-live="polite"
+                class="inline-flex max-w-full items-center gap-2 rounded-full border px-3.5 py-2 text-xs font-semibold"
+                :class="draftSaveStatus === 'failed'
+                    ? 'border-rose-200 bg-rose-50 text-rose-700'
+                    : (draftSaveStatus === 'saving'
+                        ? 'border-indigo-100 bg-indigo-50 text-indigo-700'
+                        : 'border-emerald-100 bg-emerald-50 text-emerald-700')"
+            >
+                <i x-cloak x-show="draftSaveStatus === 'saving'" class="fa-solid fa-spinner animate-spin" aria-hidden="true"></i>
+                <i x-cloak x-show="draftSaveStatus === 'saved'" class="fa-solid fa-check" aria-hidden="true"></i>
+                <i x-cloak x-show="draftSaveStatus === 'failed'" class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i>
+                <span class="min-w-0 truncate" x-text="draftSaveLabel">Answers save automatically</span>
+                <button
+                    type="button"
+                    x-cloak
+                    x-show="draftSaveStatus === 'failed'"
+                    @click="retryDraftAnswers()"
+                    class="shrink-0 underline underline-offset-2 focus:outline-none focus:ring-2 focus:ring-rose-500/30"
+                >
+                    Retry
+                </button>
+            </div>
         </div>
 
         <form
@@ -482,6 +571,7 @@
                                                 name="answers[{{ $question['question_id'] }}]"
                                                 value="{{ $letter }}"
                                                 x-model="answers['{{ $question['question_id'] }}']"
+                                                @change="saveDraftAnswer('{{ $question['question_id'] }}', $event.target.value)"
                                                 class="mt-1 size-4 shrink-0 border-slate-300 text-indigo-600 focus:ring-indigo-500"
                                             >
                                             <span class="flex size-7 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-xs font-bold text-slate-600 transition group-has-[:checked]:bg-indigo-600 group-has-[:checked]:text-white">{{ $letter }}</span>

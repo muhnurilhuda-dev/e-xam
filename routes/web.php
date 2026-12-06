@@ -24,6 +24,7 @@ Route::middleware('auth')->prefix('student')->name('student.')->group(function (
     Route::get('/exam-history/{examAttempt}', [ExamHistoryController::class, 'studentShow'])->name('history.show');
     Route::post('/subjects/{subject}/exams', [StudentExamController::class, 'start'])->name('exams.start');
     Route::get('/exams/{examAttempt}', [StudentExamController::class, 'show'])->name('exams.show');
+    Route::put('/exams/{examAttempt}/answers', [StudentExamController::class, 'saveAnswer'])->name('exams.answers.save');
     Route::post('/exams/{examAttempt}', [StudentExamController::class, 'submit'])->name('exams.submit');
     Route::get('/exams/{examAttempt}/result', [StudentExamController::class, 'result'])->name('exams.result');
 });

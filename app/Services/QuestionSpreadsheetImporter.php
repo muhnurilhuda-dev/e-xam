@@ -78,6 +78,10 @@ class QuestionSpreadsheetImporter
 
         $headers = array_map($this->cellText(...), $rows[0] ?? []);
         $headers = $this->trimTrailingEmpty($headers);
+        $headers = array_map(
+            static fn (string $header): string => $header === 'Gambar / Ilustrasi' ? 'Gambar' : $header,
+            $headers,
+        );
         $hasIndexColumn = strtolower($headers[0] ?? '') === 'index';
 
         if ($hasIndexColumn) {

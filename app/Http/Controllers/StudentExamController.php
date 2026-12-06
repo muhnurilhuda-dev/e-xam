@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Services\ExamEvidenceStorage;
 use App\Services\QuestionImageStorage;
 use App\Services\StudentExamService;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -71,8 +72,15 @@ class StudentExamController extends Controller
         Request $request,
         ExamAttempt $examAttempt,
         QuestionImageStorage $imageStorage,
+        StudentExamService $examService,
     ): View|RedirectResponse {
         $this->authorizeAttempt($request->user(), $examAttempt);
+
+        if ($examAttempt->submitted_at !== null) {
+            return redirect()->route('student.exams.result', $examAttempt);
+        }
+
+        $examAttempt = $examService->startTimer($request->user(), $examAttempt);
 
         if ($examAttempt->submitted_at !== null) {
             return redirect()->route('student.exams.result', $examAttempt);
@@ -95,7 +103,37 @@ class StudentExamController extends Controller
         return view('student.exam', [
             'attempt' => $examAttempt,
             'questions' => $questions,
+            'answers' => $examAttempt->answers ?? [],
         ]);
+    }
+
+    public function saveAnswer(
+        Request $request,
+        ExamAttempt $examAttempt,
+        StudentExamService $examService,
+    ): JsonResponse {
+        $student = $request->user();
+        $this->authorizeAttempt($student, $examAttempt);
+
+        $validated = $request->validate([
+            'question_id' => ['required', 'string', 'max:64'],
+            'answer' => ['required', 'string', Rule::in(['A', 'B', 'C', 'D', 'E'])],
+        ]);
+
+        $answers = $examService->saveDraftAnswer(
+            $student,
+            $examAttempt,
+            $validated['question_id'],
+            $validated['answer'],
+        );
+
+        if ($answers === null) {
+            return response()->json([
+                'message' => 'This exam has already been submitted.',
+            ], 409);
+        }
+
+        return response()->json(['message' => 'Answer saved.']);
     }
 
     public function submit(

@@ -141,6 +141,7 @@ it('shows a live running exam hero on the student menu', function () {
 
     $this->actingAs($student)->post(route('student.exams.start', $subject));
     $attempt = ExamAttempt::query()->firstOrFail();
+    $this->get(route('student.exams.show', $attempt))->assertOk();
 
     $this->get(route('student.subjects.index'))
         ->assertOk()
@@ -151,6 +152,65 @@ it('shows a live running exam hero on the student menu', function () {
         ->assertSee('Return to exam')
         ->assertSee(route('student.exams.show', $attempt), false)
         ->assertSee('elapsedLabel', false);
+});
+
+it('starts the stopwatch only when the exam page is first opened', function () {
+    $this->travelTo(now());
+    $classGrade = studentExamGrade();
+    $student = User::factory()->create(['class_grade_id' => $classGrade->id]);
+    $subject = studentExamSubject($classGrade);
+
+    $this->actingAs($student)->post(route('student.exams.start', $subject));
+    $attempt = ExamAttempt::query()->firstOrFail();
+    $attemptCreatedAt = $attempt->started_at->copy();
+
+    expect($attempt->timer_started_at)->toBeNull();
+
+    $this->travelTo($attemptCreatedAt->copy()->addSeconds(30));
+    $pageOpenedAt = now();
+
+    $this->get(route('student.subjects.index'))
+        ->assertOk()
+        ->assertSee('Timer starts on open')
+        ->assertSee('Ready to open');
+
+    $this->get(route('student.exams.show', $attempt))
+        ->assertOk()
+        ->assertSee('startedAt: Date.parse', false);
+
+    $timerStartedAt = $attempt->fresh()->timer_started_at;
+
+    expect($timerStartedAt->equalTo($pageOpenedAt))->toBeTrue();
+
+    $this->travelTo($pageOpenedAt->copy()->addMinutes(2));
+    $this->get(route('student.exams.show', $attempt))->assertOk();
+
+    expect($attempt->fresh()->timer_started_at->equalTo($timerStartedAt))->toBeTrue();
+});
+
+it('does not allow submission before the exam page starts the stopwatch', function () {
+    Storage::fake('supabase');
+    $classGrade = studentExamGrade();
+    $student = User::factory()->create(['class_grade_id' => $classGrade->id]);
+    $subject = studentExamSubject($classGrade);
+
+    $this->actingAs($student)->post(route('student.exams.start', $subject));
+    $attempt = ExamAttempt::query()->firstOrFail();
+    $answers = array_fill_keys(array_column($attempt->questions, 'question_id'), 'B');
+
+    $this->actingAs($student)
+        ->post(route('student.exams.submit', $attempt), [
+            'answers' => $answers,
+            'evidence' => [studentExamEvidenceImage()],
+        ])
+        ->assertSessionHasErrors([
+            'exam' => 'Open the exam page before submitting so the stopwatch can start.',
+        ]);
+
+    expect($attempt->fresh()->submitted_at)->toBeNull()
+        ->and($attempt->fresh()->timer_started_at)->toBeNull()
+        ->and($student->fresh()->total_points)->toBe(0)
+        ->and(Storage::disk('supabase')->allFiles('exam-evidence/'.$attempt->id))->toBe([]);
 });
 
 it('places the evidence picker under question navigation with removable image previews', function () {
@@ -290,6 +350,78 @@ it('resumes an unfinished exam instead of selecting another question set', funct
     $this->assertDatabaseCount('user_question_exposures', 5);
 });
 
+it('autosaves partial answers and restores them when reopening an exam', function () {
+    $classGrade = studentExamGrade();
+    $student = User::factory()->create(['class_grade_id' => $classGrade->id]);
+    $subject = studentExamSubject($classGrade);
+
+    $this->actingAs($student)->post(route('student.exams.start', $subject));
+    $attempt = ExamAttempt::query()->firstOrFail();
+    $questionId = $attempt->questions[0]['question_id'];
+
+    $this->putJson(route('student.exams.answers.save', $attempt), [
+        'question_id' => $questionId,
+        'answer' => 'B',
+    ])
+        ->assertOk()
+        ->assertJsonPath('message', 'Answer saved.');
+
+    expect($attempt->fresh()->answers)->toBe([$questionId => 'B'])
+        ->and($attempt->fresh()->evidence)->toBeNull();
+
+    $this->get(route('student.exams.show', $attempt))
+        ->assertOk()
+        ->assertViewHas('answers', [$questionId => 'B'])
+        ->assertSee('role="status" aria-live="polite"', false)
+        ->assertSee('draftSaveLabel', false);
+});
+
+it('rejects draft answers outside the attempt questions or available options', function () {
+    $classGrade = studentExamGrade();
+    $student = User::factory()->create(['class_grade_id' => $classGrade->id]);
+    $subject = studentExamSubject($classGrade);
+
+    $this->actingAs($student)->post(route('student.exams.start', $subject));
+    $attempt = ExamAttempt::query()->firstOrFail();
+    $questionId = $attempt->questions[0]['question_id'];
+
+    $this->putJson(route('student.exams.answers.save', $attempt), [
+        'question_id' => 'not-in-this-attempt',
+        'answer' => 'B',
+    ])->assertUnprocessable()->assertJsonValidationErrors('answer');
+
+    $this->putJson(route('student.exams.answers.save', $attempt), [
+        'question_id' => $questionId,
+        'answer' => 'E',
+    ])->assertUnprocessable()->assertJsonValidationErrors('answer');
+
+    expect($attempt->fresh()->answers)->toBeNull();
+});
+
+it('restricts draft answer saves to the owner and open attempts', function () {
+    $classGrade = studentExamGrade();
+    $student = User::factory()->create(['class_grade_id' => $classGrade->id]);
+    $otherStudent = User::factory()->create(['class_grade_id' => $classGrade->id]);
+    $subject = studentExamSubject($classGrade);
+
+    $this->actingAs($student)->post(route('student.exams.start', $subject));
+    $attempt = ExamAttempt::query()->firstOrFail();
+    $questionId = $attempt->questions[0]['question_id'];
+    $payload = ['question_id' => $questionId, 'answer' => 'B'];
+
+    $this->actingAs($otherStudent)
+        ->putJson(route('student.exams.answers.save', $attempt), $payload)
+        ->assertNotFound();
+
+    $attempt->update(['submitted_at' => now()]);
+
+    $this->actingAs($student)
+        ->putJson(route('student.exams.answers.save', $attempt), $payload)
+        ->assertConflict();
+
+    expect($attempt->fresh()->answers)->toBeNull();
+});
+
 it('keeps cooldowns per student and releases questions after seven days', function () {
     $this->travelTo(now());
     $classGrade = studentExamGrade();
@@ -422,6 +554,7 @@ it('stores multiple original evidence images and displays them to the owner and 
     $this->actingAs($student)->post(route('student.exams.start', $subject));
     $attempt = ExamAttempt::query()->firstOrFail();
     $answers = array_fill_keys(array_column($attempt->questions, 'question_id'), 'B');
+    $this->get(route('student.exams.show', $attempt))->assertOk();
     $evidence = [
         studentExamEvidenceImage('work-one.png'),
         studentExamEvidenceImage('work-two.jpg'),
@@ -483,7 +616,8 @@ it('awards five points per correct answer without a partial-score bonus', functi
         $answers[$question['question_id']] = $index < 3 ? 'B' : 'A';
     }
 
-    $this->travelTo($attempt->started_at->copy()->addMinutes(9));
+    $this->get(route('student.exams.show', $attempt))->assertOk();
+    $this->travelTo($attempt->fresh()->timer_started_at->copy()->addMinutes(59));
     $this->actingAs($student)
         ->post(route('student.exams.submit', $attempt), [
             'answers' => $answers,
@@ -496,7 +630,7 @@ it('awards five points per correct answer without a partial-score bonus', functi
         ->and($student->fresh()->total_points)->toBe(15);
 });
 
-it('awards the perfect-score bonus when submitted before ten minutes', function () {
+it('awards the perfect-score bonus when submitted before 60 minutes', function () {
     $this->travelTo(now());
     Storage::fake('supabase');
     $classGrade = studentExamGrade();
@@ -507,7 +641,8 @@ it('awards the perfect-score bonus when submitted before ten minutes', function 
     $attempt = ExamAttempt::query()->firstOrFail();
     $answers = array_fill_keys(array_column($attempt->questions, 'question_id'), 'B');
 
-    $this->travelTo($attempt->started_at->copy()->addMinutes(9)->addSeconds(59));
+    $this->get(route('student.exams.show', $attempt))->assertOk();
+    $this->travelTo($attempt->fresh()->timer_started_at->copy()->addMinutes(59)->addSeconds(59));
     $this->actingAs($student)
         ->post(route('student.exams.submit', $attempt), [
             'answers' => $answers,
@@ -519,7 +654,7 @@ it('awards the perfect-score bonus when submitted before ten minutes', function 
         ->and($student->fresh()->total_points)->toBe(30);
 });
 
-it('does not award the perfect-score bonus at exactly ten minutes', function () {
+it('does not award the perfect-score bonus at exactly 60 minutes', function () {
     $this->travelTo(now());
     Storage::fake('supabase');
     $classGrade = studentExamGrade();
@@ -530,7 +665,8 @@ it('does not award the perfect-score bonus at exactly ten minutes', function () 
     $attempt = ExamAttempt::query()->firstOrFail();
     $answers = array_fill_keys(array_column($attempt->questions, 'question_id'), 'B');
 
-    $this->travelTo($attempt->started_at->copy()->addMinutes(10));
+    $this->get(route('student.exams.show', $attempt))->assertOk();
+    $this->travelTo($attempt->fresh()->timer_started_at->copy()->addMinutes(60));
     $this->actingAs($student)
         ->post(route('student.exams.submit', $attempt), [
             'answers' => $answers,
@@ -539,7 +675,7 @@ it('does not award the perfect-score bonus at exactly ten minutes', function () 
         ->assertRedirect(route('student.exams.result', $attempt));
 
     expect($attempt->fresh()->points_awarded)->toBe(25)
-        ->and($attempt->fresh()->elapsed_seconds)->toBe(600)
+        ->and($attempt->fresh()->elapsed_seconds)->toBe(3600)
         ->and($student->fresh()->total_points)->toBe(25);
 });
 
@@ -568,7 +704,7 @@ it('accepts Option E in student exams and displays it in exam review', function 
         ->assertSee('value="E"', false);
 
     $answers = array_fill_keys(array_column($attempt->questions, 'question_id'), 'E');
-    $this->travelTo($attempt->started_at->copy()->addMinute());
+    $this->travelTo($attempt->timer_started_at->copy()->addMinute());
 
     $this->post(route('student.exams.submit', $attempt), [
         'answers' => $answers,
@@ -594,6 +730,7 @@ it('rejects answers for questions outside the attempt', function () {
 
     $this->actingAs($student)->post(route('student.exams.start', $subject));
     $attempt = ExamAttempt::query()->firstOrFail();
+    $this->get(route('student.exams.show', $attempt))->assertOk();
     $answers = array_fill_keys(array_map(
         fn (int $_): string => (string) Str::uuid(),
         range(1, 5),
@@ -620,6 +757,7 @@ it('returns the saved result when the same attempt is submitted again', function
 
     $this->actingAs($student)->post(route('student.exams.start', $subject));
     $attempt = ExamAttempt::query()->firstOrFail();
+    $this->get(route('student.exams.show', $attempt))->assertOk();
     $answers = array_fill_keys(array_column($attempt->questions, 'question_id'), 'B');
 
     $this->actingAs($student)

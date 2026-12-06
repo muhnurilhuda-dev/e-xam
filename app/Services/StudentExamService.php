@@ -119,6 +119,62 @@ class StudentExamService
         });
     }
 
+    public function startTimer(User $user, ExamAttempt $attempt): ExamAttempt
+    {
+        return DB::transaction(function () use ($user, $attempt): ExamAttempt {
+            $lockedAttempt = ExamAttempt::query()
+                ->where('user_id', $user->id)
+                ->lockForUpdate()
+                ->findOrFail($attempt->id);
+
+            if ($lockedAttempt->submitted_at === null && $lockedAttempt->timer_started_at === null) {
+                $lockedAttempt->update(['timer_started_at' => now()]);
+            }
+
+            return $lockedAttempt->refresh();
+        });
+    }
+
+    /**
+     * @return array<string, string>|null
+     */
+    public function saveDraftAnswer(
+        User $user,
+        ExamAttempt $attempt,
+        string $questionId,
+        string $answer,
+    ): ?array {
+        return DB::transaction(function () use ($user, $attempt, $questionId, $answer): ?array {
+            $lockedAttempt = ExamAttempt::query()
+                ->where('user_id', $user->id)
+                ->lockForUpdate()
+                ->findOrFail($attempt->id);
+
+            if ($lockedAttempt->submitted_at !== null) {
+                return null;
+            }
+
+            $question = collect($lockedAttempt->questions)
+                ->firstWhere('question_id', $questionId);
+
+            if (
+                ! is_array($question)
+                || ! is_array($question['answer_options'] ?? null)
+                || ! array_key_exists($answer, $question['answer_options'])
+            ) {
+                throw ValidationException::withMessages([
+                    'answer' => 'Select an available answer for this question.',
+                ]);
+            }
+
+            $answers = $lockedAttempt->answers ?? [];
+            $answers[$questionId] = $answer;
+            $lockedAttempt->update(['answers' => $answers]);
+
+            return $answers;
+        });
+    }
+
     /**
      * @param  array<string, string>  $answers
      * @param  array<int, string>  $evidencePaths
@@ -133,6 +189,12 @@ class StudentExamService
 
             if ($lockedAttempt->submitted_at !== null) {
                 return $lockedAttempt;
+            }
+
+            if ($lockedAttempt->timer_started_at === null) {
+                throw ValidationException::withMessages([
+                    'exam' => 'Open the exam page before submitting so the stopwatch can start.',
+                ]);
             }
 
             $questionIds = collect($lockedAttempt->questions)
@@ -159,9 +221,9 @@ class StudentExamService
                 ->filter(fn (array $question): bool => $answers[$question['question_id']] === $question['answer_key'])
                 ->count();
             $submittedAt = now();
-            $elapsedSeconds = (int) $lockedAttempt->started_at->diffInSeconds($submittedAt);
+            $elapsedSeconds = (int) $lockedAttempt->timer_started_at->diffInSeconds($submittedAt);
             $perfectFastBonus = $correctCount === self::QUESTION_COUNT
-                && $submittedAt->lt($lockedAttempt->started_at->copy()->addMinutes(10));
+                && $submittedAt->lt($lockedAttempt->timer_started_at->copy()->addMinutes(60));
             $pointsAwarded = ($correctCount * 5) + ($perfectFastBonus ? 5 : 0);
 
             $lockedAttempt->update([

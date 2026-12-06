@@ -27,12 +27,12 @@
                             <i class="fa-solid fa-triangle-exclamation text-lg" aria-hidden="true"></i>
                         </span>
                         <div>
-                            <p class="text-xs font-bold uppercase tracking-[0.16em] text-amber-700">Exam in progress</p>
+                            <p class="text-xs font-bold uppercase tracking-[0.16em] text-amber-700">Unfinished exams</p>
                             <h2 id="running-exams-title" class="mt-1 text-xl font-semibold tracking-tight text-slate-950 sm:text-2xl">
-                                {{ $pendingAttempts->count() === 1 ? 'Your exam is still running' : 'Your exams are still running' }}
+                                {{ $pendingAttempts->count() === 1 && ! $pendingAttempts->first()->timer_started_at ? 'Your exam is ready to open' : ($pendingAttempts->count() === 1 ? 'Your exam is still running' : 'Your exams are unfinished') }}
                             </h2>
                             <p class="mt-2 max-w-3xl text-sm leading-6 text-slate-600">
-                                The stopwatch continues while you are away. Return to each attempt and submit your answers to finish it.
+                                Open each attempt to start its stopwatch. Once started, it continues while you are away; submit your answers to finish it.
                             </p>
                         </div>
                     </div>
@@ -41,10 +41,13 @@
                         @foreach ($pendingAttempts as $runningAttempt)
                             <article
                                 x-data="{
-                                    startedAt: Date.parse(@js($runningAttempt->started_at->toIso8601String())),
+                                    startedAt: @js($runningAttempt->timer_started_at?->toIso8601String()),
                                     elapsedSeconds: 0,
                                     intervalId: null,
                                     init() {
+                                        if (!this.startedAt) return;
+
+                                        this.startedAt = Date.parse(this.startedAt);
                                         this.updateElapsed();
                                         this.intervalId = window.setInterval(() => this.updateElapsed(), 1000);
                                     },
@@ -52,6 +55,8 @@
                                         window.clearInterval(this.intervalId);
                                     },
                                     updateElapsed() {
+                                        if (!this.startedAt) return;
+
                                         this.elapsedSeconds = Math.max(0, Math.floor((Date.now() - this.startedAt) / 1000));
                                     },
                                     get elapsedLabel() {
@@ -68,25 +73,31 @@
                                         <h3 class="truncate text-lg font-semibold text-slate-950">{{ $runningAttempt->subject_name }}</h3>
                                         <p class="mt-1 text-sm text-slate-500">{{ $runningAttempt->class_grade_name }}</p>
                                     </div>
-                                    <span class="inline-flex items-center gap-1.5 rounded-full bg-amber-100 px-2.5 py-1 text-xs font-semibold text-amber-800">
-                                        <span class="size-1.5 animate-pulse rounded-full bg-amber-600"></span>
-                                        Running
+                                    <span class="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold {{ $runningAttempt->timer_started_at ? 'bg-amber-100 text-amber-800' : 'bg-indigo-100 text-indigo-800' }}">
+                                        @if ($runningAttempt->timer_started_at)
+                                            <span class="size-1.5 animate-pulse rounded-full bg-amber-600"></span>
+                                            Running
+                                        @else
+                                            Ready to open
+                                        @endif
                                     </span>
                                 </div>
 
                                 <div class="mt-5 flex flex-wrap items-end justify-between gap-4">
                                     <div>
-                                        <p class="text-xs font-semibold uppercase tracking-wide text-slate-500">Time elapsed</p>
+                                        <p class="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                                            {{ $runningAttempt->timer_started_at ? 'Time elapsed' : 'Timer starts on open' }}
+                                        </p>
                                         <time class="mt-1 block font-mono text-3xl font-semibold tabular-nums tracking-tight text-indigo-700" aria-live="off" x-text="elapsedLabel">00:00</time>
                                     </div>
                                     <div class="text-right text-xs leading-5 text-slate-500">
                                         <p>{{ count($runningAttempt->questions ?? []) }} questions</p>
-                                        <p>Started {{ $runningAttempt->started_at->format('M j, g:i A') }}</p>
+                                        <p>{{ $runningAttempt->timer_started_at ? 'Started '.$runningAttempt->timer_started_at->format('M j, g:i A') : 'Not opened yet' }}</p>
                                     </div>
                                 </div>
 
                                 <a href="{{ route('student.exams.show', $runningAttempt) }}" class="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-3 text-sm font-semibold text-white transition hover:bg-indigo-700 active:scale-[0.99] focus:outline-none focus:ring-4 focus:ring-indigo-500/20">
-                                    Return to exam
+                                    {{ $runningAttempt->timer_started_at ? 'Return to exam' : 'Open exam' }}
                                     <i class="fa-solid fa-arrow-right text-xs" aria-hidden="true"></i>
                                 </a>
                             </article>
@@ -115,14 +126,14 @@
                                 <i class="fa-solid fa-book-open" aria-hidden="true"></i>
                             </span>
                             <span class="rounded-full px-2.5 py-1 text-xs font-semibold {{ $pendingAttempts->has($subject->id) || $subject->eligible_question_count >= 5 ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-500' }}">
-                                {{ $pendingAttempts->has($subject->id) ? 'In progress' : min($subject->eligible_question_count, 5).'/5 ready' }}
+                                {{ $pendingAttempts->has($subject->id) ? ($pendingAttempts->get($subject->id)->timer_started_at ? 'In progress' : 'Ready to open') : min($subject->eligible_question_count, 5).'/5 ready' }}
                             </span>
                         </div>
                         <h3 class="mt-4 text-lg font-semibold text-slate-900">{{ $subject->subject_name }}</h3>
                         <div class="mt-auto pt-5">
                             @if ($pendingAttempts->has($subject->id))
                                 <a href="{{ route('student.exams.show', $pendingAttempts->get($subject->id)) }}" class="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-3 text-sm font-semibold text-white transition hover:bg-indigo-700 active:scale-[0.99] focus:outline-none focus:ring-4 focus:ring-indigo-500/20">
-                                    Continue exam
+                                    {{ $pendingAttempts->get($subject->id)->timer_started_at ? 'Continue exam' : 'Open exam' }}
                                     <i class="fa-solid fa-arrow-right text-xs" aria-hidden="true"></i>
                                 </a>
                             @elseif ($subject->eligible_question_count >= 5)
@@ -136,7 +147,7 @@
                                                 icon: 'warning',
                                                 iconColor: '#d97706',
                                                 title: 'Start this exam?',
-                                                text: 'Five eligible questions are selected at random. The stopwatch and seven-day question cooldown begin immediately. If you leave or sign out, the attempt keeps running; submit your answers to end it.',
+                                                text: 'Five eligible questions are selected at random. The seven-day question cooldown begins immediately, and the stopwatch starts when the exam page opens. If you leave or sign out after opening it, the attempt keeps running; submit your answers to end it.',
                                                 showCancelButton: true,
                                                 showLoaderOnConfirm: true,
                                                 allowOutsideClick: () => !window.Swal.isLoading(),
