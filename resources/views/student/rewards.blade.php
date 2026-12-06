@@ -47,6 +47,15 @@
                 <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
                     @foreach ($rewards as $reward)
                         <article class="flex flex-col rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition hover:border-indigo-200 hover:shadow-md">
+                            <div class="mb-4 overflow-hidden rounded-xl border border-slate-100 bg-slate-50">
+                                @if ($reward->image_url)
+                                    <img src="{{ $reward->image_url }}" alt="{{ $reward->name }}" loading="lazy" decoding="async" class="aspect-[16/10] w-full object-cover">
+                                @else
+                                    <div class="flex aspect-[16/10] items-center justify-center text-indigo-300">
+                                        <i class="fa-solid fa-gift text-3xl" aria-hidden="true"></i>
+                                    </div>
+                                @endif
+                            </div>
                             <div class="flex items-start justify-between gap-3">
                                 <span class="flex size-11 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600">
                                     <i class="fa-solid fa-gift" aria-hidden="true"></i>

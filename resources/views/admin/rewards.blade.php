@@ -39,6 +39,7 @@
             <form
                 x-data="{ loading: false }"
                 method="POST"
+                enctype="multipart/form-data"
                 action="{{ route('admin.rewards.store') }}"
                 @submit.prevent="if (loading) return; loading = true; $el.submit()"
                 class="rounded-2xl border border-indigo-100 bg-white p-5 shadow-sm sm:p-6"
@@ -64,6 +65,11 @@
                         <span>Description <span class="font-normal text-slate-400">(optional)</span></span>
                         <input name="description" value="{{ old('description') }}" maxlength="2000" class="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm text-slate-900 outline-none transition focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/10" placeholder="Tell students what they can redeem">
                     </label>
+                    <label class="space-y-1.5 text-sm font-medium text-slate-700 sm:col-span-2">
+                        <span>Reward image <span class="font-normal text-slate-400">(optional)</span></span>
+                        <input name="image" type="file" accept=".jpg,.jpeg,.png,.gif,.webp" class="block w-full rounded-xl border border-slate-300 bg-white text-sm text-slate-600 file:mr-3 file:border-0 file:bg-slate-100 file:px-3 file:py-2.5 file:text-sm file:font-semibold file:text-slate-700 hover:file:bg-slate-200">
+                        <span class="block text-xs font-normal text-slate-500">JPG, PNG, GIF, or WebP up to 5 MB. Images are compressed to fit within 720 × 720.</span>
+                    </label>
                 </div>
                 <div class="mt-4 flex flex-wrap items-center justify-between gap-4">
                     <input type="hidden" name="is_active" value="0">
@@ -88,6 +94,9 @@
                 <div class="grid gap-4 xl:grid-cols-2">
                     @foreach ($rewards as $reward)
                         <article class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                            @if ($reward->image_url)
+                                <img src="{{ $reward->image_url }}" alt="{{ $reward->name }}" loading="lazy" class="mb-4 aspect-[16/9] w-full rounded-xl object-cover">
+                            @endif
                             <div class="flex flex-wrap items-start justify-between gap-3">
                                 <div class="flex items-start gap-3">
                                     <span class="flex size-10 shrink-0 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600">
@@ -111,6 +120,7 @@
                                 <form
                                     x-data="{ loading: false }"
                                     method="POST"
+                                    enctype="multipart/form-data"
                                     action="{{ route('admin.rewards.update', $reward) }}"
                                     @submit.prevent="if (loading) return; loading = true; $el.submit()"
                                     class="mt-4 space-y-4"
@@ -130,6 +140,23 @@
                                             <span>Description <span class="font-normal text-slate-400">(optional)</span></span>
                                             <textarea name="description" rows="2" maxlength="2000" class="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm outline-none transition focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/10">{{ $reward->description }}</textarea>
                                         </label>
+                                        <div class="space-y-3 sm:col-span-2">
+                                            @if ($reward->image_url)
+                                                <div class="flex flex-wrap items-center gap-4">
+                                                    <img src="{{ $reward->image_url }}" alt="{{ $reward->name }}" class="size-20 rounded-xl border border-slate-200 object-cover">
+                                                    <label class="inline-flex items-center gap-2 text-sm font-medium text-slate-700">
+                                                        <input type="hidden" name="remove_image" value="0">
+                                                        <input type="checkbox" name="remove_image" value="1" class="size-4 rounded border-slate-300 text-rose-600 focus:ring-rose-500">
+                                                        Remove current image
+                                                    </label>
+                                                </div>
+                                            @endif
+                                            <label class="block space-y-1.5 text-sm font-medium text-slate-700">
+                                                <span>{{ $reward->image_url ? 'Replace image' : 'Reward image' }} <span class="font-normal text-slate-400">(optional)</span></span>
+                                                <input name="image" type="file" accept=".jpg,.jpeg,.png,.gif,.webp" class="block w-full rounded-xl border border-slate-300 bg-white text-sm text-slate-600 file:mr-3 file:border-0 file:bg-slate-100 file:px-3 file:py-2.5 file:text-sm file:font-semibold file:text-slate-700 hover:file:bg-slate-200">
+                                                <span class="block text-xs font-normal text-slate-500">Leave blank to keep the current image. JPG, PNG, GIF, or WebP up to 5 MB; compressed to 720 × 720.</span>
+                                            </label>
+                                        </div>
                                     </div>
                                     <div class="flex flex-wrap items-center justify-between gap-4">
                                         <div>

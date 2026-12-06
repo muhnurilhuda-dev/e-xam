@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Reward;
 use App\Models\RewardRequest;
+use App\Services\RewardImageStorage;
 use App\Services\RewardRedemptionService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -11,15 +12,22 @@ use Illuminate\View\View;
 
 class StudentRewardController extends Controller
 {
-    public function index(Request $request): View
+    public function index(Request $request, RewardImageStorage $imageStorage): View
     {
         abort_if($request->user()->role === 'admin', 403);
 
+        $rewards = Reward::query()
+            ->where('is_active', true)
+            ->orderBy('name')
+            ->get();
+
+        $rewards->each(fn (Reward $reward) => $reward->setAttribute(
+            'image_url',
+            $imageStorage->publicUrl($reward->image_path),
+        ));
+
         return view('student.rewards', [
-            'rewards' => Reward::query()
-                ->where('is_active', true)
-                ->orderBy('name')
-                ->get(),
+            'rewards' => $rewards,
             'rewardRequests' => RewardRequest::query()
                 ->whereBelongsTo($request->user())
                 ->latest()

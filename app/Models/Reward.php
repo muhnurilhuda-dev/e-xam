@@ -10,6 +10,7 @@ class Reward extends Model
     protected $fillable = [
         'name',
         'description',
+        'image_path',
         'points_cost',
         'is_active',
     ];
