@@ -12,6 +12,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 class StudentExamController extends Controller
@@ -162,6 +163,16 @@ class StudentExamController extends Controller
             'evidence.*.mimes' => 'Evidence images must be JPG, PNG, GIF, or WebP files.',
             'evidence.*.max' => 'Each evidence image must be no larger than 5 MB.',
         ]);
+
+        foreach ($validated['evidence'] as $index => $file) {
+            $evidenceError = $evidenceStorage->validationError($file);
+
+            if ($evidenceError !== null) {
+                throw ValidationException::withMessages([
+                    'evidence.'.$index => $evidenceError,
+                ]);
+            }
+        }
 
         $evidencePaths = $evidenceStorage->storeMany($validated['evidence'], (int) $examAttempt->id);
         $evidenceWasAttached = false;

@@ -47,4 +47,9 @@ class User extends Authenticatable
     {
         return $this->hasMany(UserQuestionExposure::class);
     }
+
+    public function rewardRequests(): HasMany
+    {
+        return $this->hasMany(RewardRequest::class);
+    }
 }

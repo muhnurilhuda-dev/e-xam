@@ -1,11 +1,14 @@
 <?php
 
 use App\Http\Controllers\Admin\StudentController as AdminStudentController;
+use App\Http\Controllers\Admin\RewardController as AdminRewardController;
+use App\Http\Controllers\Admin\RewardRequestController as AdminRewardRequestController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\ClassGradeController;
 use App\Http\Controllers\ExamHistoryController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\StudentExamController;
+use App\Http\Controllers\StudentRewardController;
 use App\Http\Controllers\SubjectController;
 use App\Http\Controllers\SubjectQuestionController;
 use Illuminate\Support\Facades\Route;
@@ -22,6 +25,8 @@ Route::middleware('auth')->prefix('student')->name('student.')->group(function (
     Route::get('/subjects', [StudentExamController::class, 'index'])->name('subjects.index');
     Route::get('/exam-history', [ExamHistoryController::class, 'studentIndex'])->name('history.index');
     Route::get('/exam-history/{examAttempt}', [ExamHistoryController::class, 'studentShow'])->name('history.show');
+    Route::get('/rewards', [StudentRewardController::class, 'index'])->name('rewards.index');
+    Route::post('/rewards/{reward}/requests', [StudentRewardController::class, 'store'])->name('rewards.requests.store');
     Route::post('/subjects/{subject}/exams', [StudentExamController::class, 'start'])->name('exams.start');
     Route::get('/exams/{examAttempt}', [StudentExamController::class, 'show'])->name('exams.show');
     Route::put('/exams/{examAttempt}/answers', [StudentExamController::class, 'saveAnswer'])->name('exams.answers.save');
@@ -39,6 +44,12 @@ Route::middleware(['auth', 'admin'])->prefix('admin')->name('admin.')->group(fun
     Route::put('/students/{student}', [AdminStudentController::class, 'update'])->name('students.update');
     Route::get('/exam-history', [ExamHistoryController::class, 'adminIndex'])->name('exam-history.index');
     Route::get('/exam-history/{examAttempt}', [ExamHistoryController::class, 'adminShow'])->name('exam-history.show');
+
+    Route::get('/rewards', [AdminRewardController::class, 'index'])->name('rewards.index');
+    Route::post('/rewards', [AdminRewardController::class, 'store'])->name('rewards.store');
+    Route::put('/rewards/{reward}', [AdminRewardController::class, 'update'])->name('rewards.update');
+    Route::delete('/rewards/{reward}', [AdminRewardController::class, 'destroy'])->name('rewards.destroy');
+    Route::put('/reward-requests/{rewardRequest}', [AdminRewardRequestController::class, 'update'])->name('reward-requests.update');
 
     Route::get('/subjects', [SubjectController::class, 'index'])->name('subjects.index');
     Route::post('/subjects', [SubjectController::class, 'store'])->name('subjects.store');

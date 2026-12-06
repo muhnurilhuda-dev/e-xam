@@ -58,6 +58,10 @@
                             <i class="fa-solid fa-users w-5 text-center {{ request()->routeIs('admin.students.*') ? 'text-indigo-300' : '' }}" aria-hidden="true"></i>
                             Students
                         </a>
+                        <a href="{{ route('admin.rewards.index') }}" @if (request()->routeIs('admin.rewards.*', 'admin.reward-requests.*')) aria-current="page" @endif class="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition {{ request()->routeIs('admin.rewards.*', 'admin.reward-requests.*') ? 'bg-indigo-500/15 text-white' : 'text-slate-400 hover:bg-white/5 hover:text-white' }}">
+                            <i class="fa-solid fa-gift w-5 text-center {{ request()->routeIs('admin.rewards.*', 'admin.reward-requests.*') ? 'text-indigo-300' : '' }}" aria-hidden="true"></i>
+                            Rewards
+                        </a>
                         <a href="{{ route('admin.exam-history.index') }}" @if (request()->routeIs('admin.exam-history.*')) aria-current="page" @endif class="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition {{ request()->routeIs('admin.exam-history.*') ? 'bg-indigo-500/15 text-white' : 'text-slate-400 hover:bg-white/5 hover:text-white' }}">
                             <i class="fa-solid fa-clock-rotate-left w-5 text-center {{ request()->routeIs('admin.exam-history.*') ? 'text-indigo-300' : '' }}" aria-hidden="true"></i>
                             Exam History
@@ -70,6 +74,10 @@
                         <a href="{{ route('student.history.index') }}" @if (request()->routeIs('student.history.*')) aria-current="page" @endif class="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition {{ request()->routeIs('student.history.*') ? 'bg-indigo-500/15 text-white' : 'text-slate-400 hover:bg-white/5 hover:text-white' }}">
                             <i class="fa-solid fa-clock-rotate-left w-5 text-center {{ request()->routeIs('student.history.*') ? 'text-indigo-300' : '' }}" aria-hidden="true"></i>
                             Exam History
+                        </a>
+                        <a href="{{ route('student.rewards.index') }}" @if (request()->routeIs('student.rewards.*')) aria-current="page" @endif class="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition {{ request()->routeIs('student.rewards.*') ? 'bg-indigo-500/15 text-white' : 'text-slate-400 hover:bg-white/5 hover:text-white' }}">
+                            <i class="fa-solid fa-gift w-5 text-center {{ request()->routeIs('student.rewards.*') ? 'text-indigo-300' : '' }}" aria-hidden="true"></i>
+                            Rewards
                         </a>
                         <span aria-disabled="true" title="Admin access only" class="flex cursor-not-allowed items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-slate-500/60">
                             <i class="fa-solid fa-layer-group w-5 text-center" aria-hidden="true"></i>

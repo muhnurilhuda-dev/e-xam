@@ -7,8 +7,6 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
 use RuntimeException;
-use Spatie\Image\Enums\Fit;
-use Spatie\Image\Image;
 
 class QuestionImageStorage
 {
@@ -31,6 +29,8 @@ class QuestionImageStorage
         'image/webp' => 'webp',
     ];
 
+    public function __construct(private ImageCompressor $imageCompressor) {}
+
     public function validationError(string $contents): ?string
     {
         if (strlen($contents) > self::MAX_BYTES) {
@@ -46,7 +46,7 @@ class QuestionImageStorage
 
         if ($mimeType === 'image/gif' && ! class_exists(\Imagick::class)) {
             try {
-                if ($this->isAnimatedGif($contents)) {
+                if ($this->imageCompressor->isAnimatedGif($contents)) {
                     return self::ANIMATED_GIF_ERROR;
                 }
             } catch (InvalidArgumentException) {
@@ -89,10 +89,11 @@ class QuestionImageStorage
             throw new InvalidArgumentException('Question images must be JPG, PNG, GIF, or WebP files.');
         }
 
-        $compressedContents = $this->compressContents(
+        $compressedContents = $this->imageCompressor->compressContents(
             $contents,
             $mimeType,
-            self::EXTENSIONS_BY_MIME_TYPE[$mimeType],
+            self::MAX_DIMENSION,
+            self::QUALITY,
         );
         $path = sprintf(
             'questions/%d/%s.%s',
@@ -122,144 +123,6 @@ class QuestionImageStorage
         }
 
         return rtrim($url, '/');
-    }
-
-    private function compressContents(string $contents, string $mimeType, string $extension): string
-    {
-        $sourcePath = tempnam(sys_get_temp_dir(), 'question-image-');
-
-        if ($sourcePath === false) {
-            throw new RuntimeException('A temporary file for the question image could not be created.');
-        }
-
-        $processedPath = $sourcePath.'.'.$extension;
-
-        try {
-            if (file_put_contents($sourcePath, $contents) === false) {
-                throw new RuntimeException('The question image could not be prepared for compression.');
-            }
-
-            $image = Image::load($sourcePath);
-
-            $image
-                ->fit(Fit::Max, self::MAX_DIMENSION, self::MAX_DIMENSION)
-                ->quality(self::QUALITY)
-                ->format($extension)
-                ->save($processedPath);
-
-            $processedContents = file_get_contents($processedPath);
-
-            if ($processedContents === false) {
-                throw new RuntimeException('The compressed question image could not be read.');
-            }
-
-            $processedImage = @getimagesizefromstring($processedContents);
-
-            if (
-                ! is_array($processedImage)
-                || ($processedImage['mime'] ?? null) !== $mimeType
-                || ($processedImage[0] ?? self::MAX_DIMENSION + 1) > self::MAX_DIMENSION
-                || ($processedImage[1] ?? self::MAX_DIMENSION + 1) > self::MAX_DIMENSION
-            ) {
-                throw new RuntimeException('The question image could not be compressed without changing its format or size limits.');
-            }
-
-            return $processedContents;
-        } finally {
-            if (is_file($sourcePath)) {
-                unlink($sourcePath);
-            }
-
-            if (is_file($processedPath)) {
-                unlink($processedPath);
-            }
-        }
-    }
-
-    private function isAnimatedGif(string $contents): bool
-    {
-        $length = strlen($contents);
-
-        if ($length < 13 || ! in_array(substr($contents, 0, 6), ['GIF87a', 'GIF89a'], true)) {
-            throw new InvalidArgumentException('The GIF question image could not be processed.');
-        }
-
-        $offset = 13;
-        $packed = ord($contents[10]);
-
-        if (($packed & 0x80) !== 0) {
-            $offset += 3 * (1 << (($packed & 0x07) + 1));
-        }
-
-        if ($offset > $length) {
-            throw new InvalidArgumentException('The GIF question image could not be processed.');
-        }
-
-        $frameCount = 0;
-
-        while ($offset < $length) {
-            $blockType = ord($contents[$offset++]);
-
-            if ($blockType === 0x3B) {
-                return $frameCount > 1;
-            }
-
-            if ($blockType === 0x21) {
-                if ($offset >= $length) {
-                    throw new InvalidArgumentException('The GIF question image could not be processed.');
-                }
-
-                $offset = $this->skipGifSubBlocks($contents, $offset + 1);
-
-                continue;
-            }
-
-            if ($blockType !== 0x2C || $offset + 9 > $length) {
-                throw new InvalidArgumentException('The GIF question image could not be processed.');
-            }
-
-            $frameCount++;
-
-            if ($frameCount > 1) {
-                return true;
-            }
-
-            $packed = ord($contents[$offset + 8]);
-            $offset += 9;
-
-            if (($packed & 0x80) !== 0) {
-                $offset += 3 * (1 << (($packed & 0x07) + 1));
-            }
-
-            if ($offset >= $length) {
-                throw new InvalidArgumentException('The GIF question image could not be processed.');
-            }
-
-            $offset = $this->skipGifSubBlocks($contents, $offset + 1);
-        }
-
-        throw new InvalidArgumentException('The GIF question image could not be processed.');
-    }
-
-    private function skipGifSubBlocks(string $contents, int $offset): int
-    {
-        $length = strlen($contents);
-
-        while ($offset < $length) {
-            $blockSize = ord($contents[$offset++]);
-
-            if ($blockSize === 0) {
-                return $offset;
-            }
-
-            if ($offset + $blockSize > $length) {
-                break;
-            }
-
-            $offset += $blockSize;
-        }
-
-        throw new InvalidArgumentException('The GIF question image could not be processed.');
     }
 
     /**
