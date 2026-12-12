@@ -180,7 +180,7 @@
                             <span>Score type</span>
                             <select name="score_type" x-model="scoreType" @change="changeScoreType()" required class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 outline-none transition focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/10">
                                 <option value="alphabetical">Alphabetical (A)</option>
-                                <option value="numerical">Numerical (90-100)</option>
+                                <option value="numerical">Numerical (87-100)</option>
                             </select>
                         </label>
                     </div>
@@ -225,11 +225,11 @@
                                         x-model="row.score"
                                         :disabled="scoreType !== 'numerical'"
                                         type="number"
-                                        min="90"
+                                        min="87"
                                         max="100"
                                         step="1"
                                         required
-                                        placeholder="90-100"
+                                        placeholder="87-100"
                                         class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 outline-none transition focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/10"
                                     >
                                     <input :name="`subjects[${index}][score]`" type="hidden" value="A" :disabled="scoreType !== 'alphabetical'">

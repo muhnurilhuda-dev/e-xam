@@ -56,7 +56,7 @@ class SemesterialRewardingController extends Controller
                 Rule::when(
                     $request->input('score_type') === 'alphabetical',
                     ['string', Rule::in(['A'])],
-                    ['integer', 'min:90', 'max:100'],
+                    ['integer', 'min:87', 'max:100'],
                 ),
             ],
         ], [
@@ -69,8 +69,8 @@ class SemesterialRewardingController extends Controller
             'subjects.required' => 'Add at least one subject and score.',
             'subjects.min' => 'Add at least one subject and score.',
             'subjects.*.subject_name.distinct' => 'Each subject can only be listed once per report.',
-            'subjects.*.score.min' => 'Numerical scores must be between 90 and 100.',
-            'subjects.*.score.max' => 'Numerical scores must be between 90 and 100.',
+            'subjects.*.score.min' => 'Numerical scores must be between 87 and 100.',
+            'subjects.*.score.max' => 'Numerical scores must be between 87 and 100.',
         ]);
 
         foreach ($validated['report_images'] as $index => $file) {
