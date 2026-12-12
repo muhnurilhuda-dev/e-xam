@@ -10,13 +10,22 @@
                 <h2 class="mt-1 text-2xl font-semibold tracking-tight text-slate-950 sm:text-3xl">Reward management</h2>
                 <p class="mt-2 text-sm text-slate-600">Create the rewards students can request and review their redemptions.</p>
             </div>
-            <a href="#pending-requests" class="inline-flex items-center gap-2 rounded-xl border border-indigo-200 bg-white px-4 py-2.5 text-sm font-semibold text-indigo-700 transition hover:bg-indigo-50">
-                <i class="fa-solid fa-inbox" aria-hidden="true"></i>
-                Pending requests
-                @if ($pendingRequests->total() > 0)
-                    <span class="rounded-full bg-indigo-100 px-2 py-0.5 text-xs">{{ $pendingRequests->total() }}</span>
-                @endif
-            </a>
+            <div class="flex flex-wrap gap-2">
+                <a href="#pending-requests" class="inline-flex items-center gap-2 rounded-xl border border-indigo-200 bg-white px-4 py-2.5 text-sm font-semibold text-indigo-700 transition hover:bg-indigo-50">
+                    <i class="fa-solid fa-inbox" aria-hidden="true"></i>
+                    Pending requests
+                    @if ($pendingRequests->total() > 0)
+                        <span class="rounded-full bg-indigo-100 px-2 py-0.5 text-xs">{{ $pendingRequests->total() }}</span>
+                    @endif
+                </a>
+                <a href="{{ route('admin.semesterial-reward-requests.index') }}" class="inline-flex items-center gap-2 rounded-xl border border-amber-200 bg-white px-4 py-2.5 text-sm font-semibold text-amber-800 transition hover:bg-amber-50">
+                    <i class="fa-solid fa-file-circle-check" aria-hidden="true"></i>
+                    Pending semester reports
+                    @if ($pendingSemesterialReports > 0)
+                        <span class="rounded-full bg-amber-100 px-2 py-0.5 text-xs">{{ $pendingSemesterialReports }}</span>
+                    @endif
+                </a>
+            </div>
         </div>
 
         @if (session('status'))

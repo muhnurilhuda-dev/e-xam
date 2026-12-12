@@ -52,4 +52,9 @@ class User extends Authenticatable
     {
         return $this->hasMany(RewardRequest::class);
     }
+
+    public function semesterialRewardRequests(): HasMany
+    {
+        return $this->hasMany(SemesterialRewardRequest::class);
+    }
 }

@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\Reward;
 use App\Models\RewardRequest;
+use App\Models\SemesterialRewardRequest;
 use App\Services\RewardImageStorage;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -18,7 +19,9 @@ class RewardController extends Controller
     {
         $rewards = Reward::query()
             ->withCount('requests')
-            ->orderBy('name')
+            ->orderBy('points_cost')
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
             ->get();
 
         $rewards->each(fn (Reward $reward) => $reward->setAttribute(
@@ -40,6 +43,9 @@ class RewardController extends Controller
                 ->latest()
                 ->orderByDesc('id')
                 ->paginate(10, ['*'], 'history_page'),
+            'pendingSemesterialReports' => SemesterialRewardRequest::query()
+                ->whereHas('subjects', fn ($query) => $query->where('status', 'pending'))
+                ->count(),
         ]);
     }
 

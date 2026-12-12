@@ -32,7 +32,7 @@
 
             <aside
                 id="portal-sidebar"
-                class="fixed inset-y-0 left-0 z-40 flex w-64 -translate-x-full flex-col border-r border-slate-800 bg-slate-950 text-slate-300 transition-transform duration-200 ease-out lg:relative lg:translate-x-0"
+                class="fixed inset-y-0 left-0 z-40 flex w-64 -translate-x-full flex-col overflow-y-auto border-r border-slate-800 bg-slate-950 text-slate-300 transition-transform duration-200 ease-out lg:sticky lg:top-0 lg:h-screen lg:translate-x-0"
                 :class="sidebarOpen ? '!translate-x-0' : ''"
             >
                 <div @if ($examInProgress) inert @endif class="flex h-16 items-center border-b border-white/10 px-5">
@@ -78,6 +78,10 @@
                         <a href="{{ route('student.rewards.index') }}" @if (request()->routeIs('student.rewards.*')) aria-current="page" @endif class="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition {{ request()->routeIs('student.rewards.*') ? 'bg-indigo-500/15 text-white' : 'text-slate-400 hover:bg-white/5 hover:text-white' }}">
                             <i class="fa-solid fa-gift w-5 text-center {{ request()->routeIs('student.rewards.*') ? 'text-indigo-300' : '' }}" aria-hidden="true"></i>
                             Rewards
+                        </a>
+                        <a href="{{ route('student.semesterial-rewarding.index') }}" @if (request()->routeIs('student.semesterial-rewarding.*')) aria-current="page" @endif class="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition {{ request()->routeIs('student.semesterial-rewarding.*') ? 'bg-indigo-500/15 text-white' : 'text-slate-400 hover:bg-white/5 hover:text-white' }}">
+                            <i class="fa-solid fa-file-circle-check w-5 text-center {{ request()->routeIs('student.semesterial-rewarding.*') ? 'text-indigo-300' : '' }}" aria-hidden="true"></i>
+                            Semesterial Rewarding
                         </a>
                         <span aria-disabled="true" title="Admin access only" class="flex cursor-not-allowed items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-slate-500/60">
                             <i class="fa-solid fa-layer-group w-5 text-center" aria-hidden="true"></i>

@@ -3,12 +3,14 @@
 use App\Http\Controllers\Admin\StudentController as AdminStudentController;
 use App\Http\Controllers\Admin\RewardController as AdminRewardController;
 use App\Http\Controllers\Admin\RewardRequestController as AdminRewardRequestController;
+use App\Http\Controllers\Admin\SemesterialRewardRequestController as AdminSemesterialRewardRequestController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\ClassGradeController;
 use App\Http\Controllers\ExamHistoryController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\StudentExamController;
 use App\Http\Controllers\StudentRewardController;
+use App\Http\Controllers\SemesterialRewardingController;
 use App\Http\Controllers\SubjectController;
 use App\Http\Controllers\SubjectQuestionController;
 use Illuminate\Support\Facades\Route;
@@ -27,6 +29,8 @@ Route::middleware('auth')->prefix('student')->name('student.')->group(function (
     Route::get('/exam-history/{examAttempt}', [ExamHistoryController::class, 'studentShow'])->name('history.show');
     Route::get('/rewards', [StudentRewardController::class, 'index'])->name('rewards.index');
     Route::post('/rewards/{reward}/requests', [StudentRewardController::class, 'store'])->name('rewards.requests.store');
+    Route::get('/semesterial-rewarding', [SemesterialRewardingController::class, 'index'])->name('semesterial-rewarding.index');
+    Route::post('/semesterial-rewarding', [SemesterialRewardingController::class, 'store'])->name('semesterial-rewarding.store');
     Route::post('/subjects/{subject}/exams', [StudentExamController::class, 'start'])->name('exams.start');
     Route::get('/exams/{examAttempt}', [StudentExamController::class, 'show'])->name('exams.show');
     Route::put('/exams/{examAttempt}/answers', [StudentExamController::class, 'saveAnswer'])->name('exams.answers.save');
@@ -50,6 +54,9 @@ Route::middleware(['auth', 'admin'])->prefix('admin')->name('admin.')->group(fun
     Route::put('/rewards/{reward}', [AdminRewardController::class, 'update'])->name('rewards.update');
     Route::delete('/rewards/{reward}', [AdminRewardController::class, 'destroy'])->name('rewards.destroy');
     Route::put('/reward-requests/{rewardRequest}', [AdminRewardRequestController::class, 'update'])->name('reward-requests.update');
+    Route::get('/semesterial-reward-requests', [AdminSemesterialRewardRequestController::class, 'index'])->name('semesterial-reward-requests.index');
+    Route::get('/semesterial-reward-requests/{semesterialRewardRequest}', [AdminSemesterialRewardRequestController::class, 'show'])->name('semesterial-reward-requests.show');
+    Route::put('/semesterial-reward-requests/{semesterialRewardRequest}', [AdminSemesterialRewardRequestController::class, 'update'])->name('semesterial-reward-requests.update');
 
     Route::get('/subjects', [SubjectController::class, 'index'])->name('subjects.index');
     Route::post('/subjects', [SubjectController::class, 'store'])->name('subjects.store');

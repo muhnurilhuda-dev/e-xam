@@ -18,7 +18,9 @@ class StudentRewardController extends Controller
 
         $rewards = Reward::query()
             ->where('is_active', true)
-            ->orderBy('name')
+            ->orderBy('points_cost')
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
             ->get();
 
         $rewards->each(fn (Reward $reward) => $reward->setAttribute(
