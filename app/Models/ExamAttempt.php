@@ -56,4 +56,20 @@ class ExamAttempt extends Model
             $elapsedSeconds % 60,
         );
     }
+
+    public function totalQuestionCount(): int
+    {
+        return count($this->questions ?? []);
+    }
+
+    public function correctAnswerPercentage(): int
+    {
+        $totalQuestionCount = $this->totalQuestionCount();
+
+        if ($totalQuestionCount === 0) {
+            return 0;
+        }
+
+        return (int) round(((int) $this->correct_count / $totalQuestionCount) * 100);
+    }
 }

@@ -222,9 +222,8 @@ class StudentExamService
                 ->count();
             $submittedAt = now();
             $elapsedSeconds = (int) $lockedAttempt->timer_started_at->diffInSeconds($submittedAt);
-            $perfectFastBonus = $correctCount === self::QUESTION_COUNT
-                && $submittedAt->lt($lockedAttempt->timer_started_at->copy()->addMinutes(60));
-            $pointsAwarded = ($correctCount * 5) + ($perfectFastBonus ? 5 : 0);
+            $fastCompletionBonus = $submittedAt->lt($lockedAttempt->timer_started_at->copy()->addMinutes(60));
+            $pointsAwarded = ($correctCount * 5) + ($fastCompletionBonus ? 5 : 0);
 
             $lockedAttempt->update([
                 'answers' => $answers,
