@@ -36,3 +36,20 @@ window.withModalButtonLoading = async (label, action) => {
 };
 
 Alpine.start();
+
+const examActivityCanvas = document.querySelector('[data-exam-activity-chart]');
+
+if (examActivityCanvas) {
+    const initializeExamActivityChart = async () => {
+        const { default: Chart } = await import('chart.js/auto');
+        const chartConfig = examActivityCanvas.chartConfig;
+
+        if (!chartConfig) {
+            throw new Error('Dashboard exam activity chart configuration is missing.');
+        }
+
+        new Chart(examActivityCanvas, chartConfig);
+    };
+
+    initializeExamActivityChart();
+}

@@ -29,7 +29,7 @@
                 :class="sidebarOpen ? '!translate-x-0' : ''"
             >
                 <div class="flex h-16 items-center border-b border-white/10 px-5">
-                    <a href="{{ route('admin.class-grades.index') }}" class="flex items-center gap-3 text-base font-semibold tracking-wide text-white">
+                    <a href="{{ route('admin.dashboard') }}" class="flex items-center gap-3 text-base font-semibold tracking-wide text-white">
                         <span class="flex size-9 items-center justify-center rounded-xl bg-indigo-500 text-white">
                             <i class="fa-solid fa-graduation-cap" aria-hidden="true"></i>
                         </span>
@@ -37,6 +37,10 @@
                     </a>
                 </div>
                 <nav aria-label="Admin navigation" class="flex-1 space-y-1 px-3 py-5">
+                    <a href="{{ route('admin.dashboard') }}" @if (request()->routeIs('admin.dashboard')) aria-current="page" @endif class="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition {{ request()->routeIs('admin.dashboard') ? 'bg-indigo-500/15 text-white' : 'text-slate-400 hover:bg-white/5 hover:text-white' }}">
+                        <i class="fa-solid fa-chart-line w-5 text-center {{ request()->routeIs('admin.dashboard') ? 'text-indigo-300' : '' }}" aria-hidden="true"></i>
+                        Dashboard
+                    </a>
                     <a href="{{ route('admin.class-grades.index') }}" class="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-slate-400 transition hover:bg-white/5 hover:text-white">
                         <i class="fa-solid fa-layer-group w-5 text-center" aria-hidden="true"></i>
                         Class Grades
@@ -49,13 +53,13 @@
                         <i class="fa-solid fa-users w-5 text-center text-indigo-300" aria-hidden="true"></i>
                         Students
                     </a>
-                    <a href="{{ route('admin.exam-history.index') }}" class="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-slate-400 transition hover:bg-white/5 hover:text-white">
-                        <i class="fa-solid fa-clock-rotate-left w-5 text-center" aria-hidden="true"></i>
-                        Exam History
-                    </a>
                     <a href="{{ route('admin.rewards.index') }}" @if (request()->routeIs('admin.rewards.*', 'admin.reward-requests.*')) aria-current="page" @endif class="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition {{ request()->routeIs('admin.rewards.*', 'admin.reward-requests.*') ? 'bg-indigo-500/15 text-white' : 'text-slate-400 hover:bg-white/5 hover:text-white' }}">
                         <i class="fa-solid fa-gift w-5 text-center {{ request()->routeIs('admin.rewards.*', 'admin.reward-requests.*') ? 'text-indigo-300' : '' }}" aria-hidden="true"></i>
                         Rewards
+                    </a>
+                    <a href="{{ route('admin.exam-history.index') }}" class="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-slate-400 transition hover:bg-white/5 hover:text-white">
+                        <i class="fa-solid fa-clock-rotate-left w-5 text-center" aria-hidden="true"></i>
+                        Exam History
                     </a>
                     <a href="{{ route('profile.show') }}" @if (request()->routeIs('profile.show')) aria-current="page" @endif class="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition {{ request()->routeIs('profile.show') ? 'bg-indigo-500/15 text-white' : 'text-slate-400 hover:bg-white/5 hover:text-white' }}">
                         <i class="fa-solid fa-user w-5 text-center {{ request()->routeIs('profile.show') ? 'text-indigo-300' : '' }}" aria-hidden="true"></i>

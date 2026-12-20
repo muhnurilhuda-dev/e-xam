@@ -4,6 +4,7 @@ use App\Http\Controllers\Admin\StudentController as AdminStudentController;
 use App\Http\Controllers\Admin\RewardController as AdminRewardController;
 use App\Http\Controllers\Admin\RewardRequestController as AdminRewardRequestController;
 use App\Http\Controllers\Admin\SemesterialRewardRequestController as AdminSemesterialRewardRequestController;
+use App\Http\Controllers\Admin\DashboardController as AdminDashboardController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\ClassGradeController;
 use App\Http\Controllers\ExamHistoryController;
@@ -39,6 +40,7 @@ Route::middleware('auth')->prefix('student')->name('student.')->group(function (
 });
 
 Route::middleware(['auth', 'admin'])->prefix('admin')->name('admin.')->group(function () {
+    Route::get('/dashboard', [AdminDashboardController::class, 'index'])->name('dashboard');
     Route::get('/class-grades', [ClassGradeController::class, 'index'])->name('class-grades.index');
     Route::post('/class-grades', [ClassGradeController::class, 'store'])->name('class-grades.store');
     Route::put('/class-grades/{classGrade}', [ClassGradeController::class, 'update'])->name('class-grades.update');
