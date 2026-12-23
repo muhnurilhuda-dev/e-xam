@@ -11,12 +11,16 @@
             rows: @js(old('subjects', [['subject_name' => '', 'score' => 'A']])),
             nextRowId: 1,
             reportImages: [],
+            reportImageError: '',
             init() {
                 this.rows = this.rows.map((row) => ({
                     subject_name: row.subject_name || '',
                     score: this.scoreType === 'alphabetical' ? 'A' : (row.score || ''),
                     id: this.nextRowId++,
                 }));
+            },
+            destroy() {
+                this.reportImages.forEach((image) => URL.revokeObjectURL(image.url));
             },
             addRow() {
                 this.rows.push({
@@ -31,11 +35,50 @@
             changeScoreType() {
                 this.rows.forEach((row) => row.score = this.scoreType === 'alphabetical' ? 'A' : '');
             },
-            previewImages(event) {
-                this.reportImages = Array.from(event.target.files || []).map((file) => ({
-                    name: file.name,
-                    url: URL.createObjectURL(file),
-                }));
+            reportImageKey(file) {
+                return `${file.name}:${file.size}:${file.lastModified}`;
+            },
+            addReportImages(event) {
+                const imagesByKey = new Map(
+                    this.reportImages.map((image) => [this.reportImageKey(image.file), image]),
+                );
+                const newFiles = Array.from(event.target.files || []).filter((file) => (
+                    !imagesByKey.has(this.reportImageKey(file))
+                ));
+
+                if (imagesByKey.size + newFiles.length > 5) {
+                    this.reportImageError = 'You can upload up to five report images.';
+                    this.syncReportImagesInput();
+
+                    return;
+                }
+
+                newFiles.forEach((file) => {
+                    imagesByKey.set(this.reportImageKey(file), {
+                        file,
+                        name: file.name,
+                        url: URL.createObjectURL(file),
+                    });
+                });
+
+                this.reportImages = Array.from(imagesByKey.values());
+                this.reportImageError = '';
+                this.syncReportImagesInput();
+            },
+            syncReportImagesInput() {
+                const transfer = new DataTransfer();
+                this.reportImages.forEach((image) => transfer.items.add(image.file));
+                this.$refs.reportImagesInput.files = transfer.files;
+            },
+            removeReportImage(url) {
+                const image = this.reportImages.find((selectedImage) => selectedImage.url === url);
+
+                if (!image) return;
+
+                URL.revokeObjectURL(image.url);
+                this.reportImages = this.reportImages.filter((selectedImage) => selectedImage.url !== url);
+                this.reportImageError = '';
+                this.syncReportImagesInput();
             },
         }"
         @keydown.escape.window="modalOpen = false"
@@ -194,14 +237,19 @@
                             accept=".jpg,.jpeg,.png,.gif,.webp"
                             multiple
                             required
-                            @change="previewImages($event)"
+                            x-ref="reportImagesInput"
+                            @change="addReportImages($event)"
                             class="block w-full rounded-xl border border-slate-300 bg-white text-sm text-slate-600 file:mr-3 file:border-0 file:bg-slate-100 file:px-3 file:py-2.5 file:text-sm file:font-semibold file:text-slate-700 hover:file:bg-slate-200"
                         >
                         <p class="text-xs leading-5 text-slate-500">Upload 1-5 JPG, PNG, GIF, or WebP images, up to 5 MB each. Images are compressed to fit within 1080 x 1080.</p>
+                        <p x-show="reportImageError" x-text="reportImageError" role="alert" class="text-xs font-medium text-rose-600"></p>
                         <div x-show="reportImages.length" class="flex flex-wrap gap-2 pt-1">
                             <template x-for="(image, index) in reportImages" :key="image.url">
-                                <div class="w-20">
+                                <div class="relative w-20">
                                     <img :src="image.url" :alt="'Selected report image ' + (index + 1)" class="size-20 rounded-lg border border-slate-200 object-cover">
+                                    <button type="button" @click="removeReportImage(image.url)" :aria-label="'Remove report image ' + (index + 1)" class="absolute -right-1.5 -top-1.5 flex size-6 items-center justify-center rounded-full bg-slate-900 text-xs text-white shadow transition hover:bg-rose-600">
+                                        <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+                                    </button>
                                     <p class="mt-1 truncate text-[11px] text-slate-500" x-text="image.name"></p>
                                 </div>
                             </template>
