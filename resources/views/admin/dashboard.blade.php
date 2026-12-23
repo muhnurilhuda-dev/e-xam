@@ -184,80 +184,43 @@
                 </div>
             </section>
 
-            <section class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
-                <h3 class="font-semibold text-slate-950">Quick actions</h3>
-                <p class="mt-1 text-sm text-slate-500">Common administration tasks</p>
-                <div class="mt-5 grid gap-3">
-                    <a href="{{ route('admin.class-grades.index') }}" class="flex items-center justify-between gap-3 rounded-xl border border-slate-200 px-4 py-3 text-sm font-medium text-slate-700 transition hover:border-indigo-200 hover:bg-indigo-50/50 hover:text-indigo-700">
-                        <span class="flex items-center gap-3"><i class="fa-solid fa-layer-group w-5 text-center text-indigo-600" aria-hidden="true"></i>Manage class grades</span>
-                        <i class="fa-solid fa-arrow-right text-xs" aria-hidden="true"></i>
-                    </a>
-                    <a href="{{ route('admin.subjects.index') }}" class="flex items-center justify-between gap-3 rounded-xl border border-slate-200 px-4 py-3 text-sm font-medium text-slate-700 transition hover:border-indigo-200 hover:bg-indigo-50/50 hover:text-indigo-700">
-                        <span class="flex items-center gap-3"><i class="fa-solid fa-book-open w-5 text-center text-indigo-600" aria-hidden="true"></i>Manage subjects</span>
-                        <i class="fa-solid fa-arrow-right text-xs" aria-hidden="true"></i>
-                    </a>
-                    <a href="{{ route('admin.rewards.index') }}" class="flex items-center justify-between gap-3 rounded-xl border border-slate-200 px-4 py-3 text-sm font-medium text-slate-700 transition hover:border-indigo-200 hover:bg-indigo-50/50 hover:text-indigo-700">
-                        <span class="flex items-center gap-3"><i class="fa-solid fa-gift w-5 text-center text-indigo-600" aria-hidden="true"></i>Review reward requests</span>
-                        <i class="fa-solid fa-arrow-right text-xs" aria-hidden="true"></i>
-                    </a>
-                    <a href="{{ route('admin.semesterial-reward-requests.index') }}" class="flex items-center justify-between gap-3 rounded-xl border border-slate-200 px-4 py-3 text-sm font-medium text-slate-700 transition hover:border-indigo-200 hover:bg-indigo-50/50 hover:text-indigo-700">
-                        <span class="flex items-center gap-3"><i class="fa-solid fa-file-circle-check w-5 text-center text-indigo-600" aria-hidden="true"></i>Review semester reports</span>
-                        <i class="fa-solid fa-arrow-right text-xs" aria-hidden="true"></i>
+            <section class="self-start overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+                <div class="flex items-start justify-between gap-3 px-5 py-4 sm:px-6">
+                    <div>
+                        <h3 class="font-semibold text-slate-950">Students leaderboard</h3>
+                        <p class="mt-1 text-sm text-slate-500">Top 5 by current points</p>
+                    </div>
+                    <a href="{{ route('admin.students.index') }}" aria-label="Manage students" class="inline-flex size-8 shrink-0 items-center justify-center rounded-lg text-indigo-700 transition hover:bg-indigo-50">
+                        <i class="fa-solid fa-arrow-up-right-from-square text-xs" aria-hidden="true"></i>
                     </a>
                 </div>
-            </section>
-        </div>
-
-        <section class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-            <div class="flex flex-wrap items-center justify-between gap-3 px-5 py-5 sm:px-6">
-                <div>
-                    <h3 class="font-semibold text-slate-950">Students leaderboard</h3>
-                    <p class="mt-1 text-sm text-slate-500">Top 10 students by current points balance</p>
-                </div>
-                <a href="{{ route('admin.students.index') }}" class="inline-flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold text-indigo-700 transition hover:bg-indigo-50">
-                    Manage students <i class="fa-solid fa-arrow-right text-xs" aria-hidden="true"></i>
-                </a>
-            </div>
-            <div class="overflow-x-auto">
-                <table class="w-full min-w-[560px] text-left text-sm">
-                    <thead class="bg-slate-50 text-xs font-semibold uppercase tracking-wide text-slate-500">
-                        <tr>
-                            <th scope="col" class="w-20 px-5 py-3 sm:px-6">Rank</th>
-                            <th scope="col" class="px-5 py-3">Student</th>
-                            <th scope="col" class="px-5 py-3">Class grade</th>
-                            <th scope="col" class="px-5 py-3 text-right sm:px-6">Points</th>
-                        </tr>
-                    </thead>
-                    <tbody class="divide-y divide-slate-100">
-                        @forelse ($leaderboardStudents as $student)
-                            <tr>
-                                <td class="px-5 py-4 sm:px-6">
-                                    <span class="inline-flex size-8 items-center justify-center rounded-full {{ $loop->iteration === 1 ? 'bg-amber-100 text-amber-700' : ($loop->iteration === 2 ? 'bg-slate-100 text-slate-700' : ($loop->iteration === 3 ? 'bg-orange-100 text-orange-700' : 'bg-slate-50 text-slate-500')) }} font-semibold tabular-nums">
-                                        {{ $loop->iteration }}
-                                    </span>
-                                </td>
-                                <td class="px-5 py-4 font-medium text-slate-900">{{ $student->name }}</td>
-                                <td class="px-5 py-4 text-slate-600">
+                <ol class="divide-y divide-slate-100 px-5 pb-1 sm:px-6">
+                    @forelse ($leaderboardStudents as $student)
+                        <li class="flex items-center gap-3 py-2">
+                            <span class="inline-flex size-7 shrink-0 items-center justify-center rounded-full {{ $loop->iteration === 1 ? 'bg-amber-100 text-amber-700' : ($loop->iteration === 2 ? 'bg-slate-100 text-slate-700' : ($loop->iteration === 3 ? 'bg-orange-100 text-orange-700' : 'bg-slate-50 text-slate-500')) }} text-xs font-semibold tabular-nums">
+                                {{ $loop->iteration }}
+                            </span>
+                            <div class="min-w-0 flex-1">
+                                <p class="truncate text-sm font-medium text-slate-900">{{ $student->name }}</p>
+                                <p class="truncate text-xs text-slate-500">
                                     @if ($student->classGrade)
                                         {{ $student->classGrade->class_name ?: ($student->classGrade->class_number ? 'Grade '.$student->classGrade->class_number : 'Class') }}
                                         @if ($student->classGrade->school_category)
-                                            <span class="text-slate-400">·</span> {{ $student->classGrade->school_category }}
+                                            · {{ $student->classGrade->school_category }}
                                         @endif
                                     @else
-                                        <span class="text-slate-400">Unassigned</span>
+                                        Unassigned
                                     @endif
-                                </td>
-                                <td class="px-5 py-4 text-right font-semibold tabular-nums text-indigo-700 sm:px-6">{{ number_format((int) $student->total_points) }}</td>
-                            </tr>
-                        @empty
-                            <tr>
-                                <td colspan="4" class="px-6 py-10 text-center text-sm text-slate-500">No students to rank yet.</td>
-                            </tr>
-                        @endforelse
-                    </tbody>
-                </table>
-            </div>
-        </section>
+                                </p>
+                            </div>
+                            <span class="shrink-0 text-xs font-semibold tabular-nums text-indigo-700">{{ number_format((int) $student->total_points) }}</span>
+                        </li>
+                    @empty
+                        <li class="py-6 text-center text-sm text-slate-500">No students to rank yet.</li>
+                    @endforelse
+                </ol>
+            </section>
+        </div>
 
         <section class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
             <div class="flex flex-wrap items-center justify-between gap-3 px-5 py-5 sm:px-6">

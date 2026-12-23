@@ -47,7 +47,7 @@ class DashboardController extends Controller
                 ->orderByDesc('total_points')
                 ->orderBy('name')
                 ->orderBy('id')
-                ->limit(10)
+                ->limit(5)
                 ->get(['id', 'name', 'class_grade_id', 'total_points']),
             'subjectCount' => Subject::query()->count(),
             'completedExamCount' => ExamAttempt::query()
